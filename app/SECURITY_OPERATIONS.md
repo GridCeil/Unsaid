@@ -4,7 +4,7 @@
 
 Public posting is disabled by default in production. This is intentional until the deployed proxy identity, HTTPS, restricted database credentials, scans, backups and restore checks pass. Local tests cannot certify Render configuration. No hosted service has been provisioned by these changes.
 
-The current build dependency chain includes picomatch 4.0.7, the latest published version checked on 2026-11-18. It is affected by GHSA-fc5q-39xc-vjpf and has no published patch in that check. npm reports four affected packages representing this one upstream advisory. Do not force a Vite downgrade or suppress the audit. The release security command stays red. Node, npm, Vite and pip are excluded from the final runtime image, reducing exposure but not fixing the build dependency. A fresh audit and explicitly recorded risk decision are required before any exception; the scanner does not silently accept one.
+The earlier GHSA-fc5q-39xc-vjpf alert for picomatch was withdrawn on 2026-11-18 because it was not a security issue. The lockfile may still contain picomatch 4.0.7; keep the npm audit in the release checks and record its current result rather than forcing a Vite downgrade or suppressing an advisory. Node, npm, Vite and pip are excluded from the final runtime image. Verify the current audit status before release.
 
 ## Dependencies and scan commands
 

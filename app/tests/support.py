@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.manage import migrate_database
 from backend.server import create_app
 
-WEB_PASSWORD = secrets.token_urlsafe(32)
-MODERATOR_PASSWORD = secrets.token_urlsafe(32)
-HASH_KEY = secrets.token_urlsafe(32)
+WEB_PASSWORD = os.environ.get('TEST_WEB_PASSWORD') or secrets.token_urlsafe(32)
+MODERATOR_PASSWORD = os.environ.get('TEST_MODERATOR_PASSWORD') or secrets.token_urlsafe(32)
+HASH_KEY = os.environ.get('TEST_LIMITER_HASH_KEY') or secrets.token_urlsafe(32)
 
 
 def role_url(admin, name, password):

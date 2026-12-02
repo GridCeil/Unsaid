@@ -15,7 +15,7 @@ def checks(python, source_only=False, image="unsaid:security"):
         ("runtime Python lock audit", [python, "-m", "pip_audit", "--strict", "--disable-pip", "--no-deps", "-r", "backend/requirements.txt"]),
         ("installed Python environment audit", [python, "-m", "pip_audit", "--strict"]),
         ("backend static security", [python, "-m", "bandit", "-r", "backend"]),
-        ("Git history secrets", ["gitleaks", "git", "--redact", "--no-banner", str(REPO)]),
+        ("Git history secrets", ["gitleaks", "git", "--redact", "--no-banner", "--gitleaks-ignore-path", str(APP / ".gitleaksignore"), str(REPO)]),
         ("working tree secrets", ["trivy", "fs", "--scanners", "secret", "--exit-code", "1", "--skip-dirs", "node_modules,.venv,.runtime,frontend/dist,frontend/.desloppify,backend/.desloppify", str(APP)]),
     ]
     if not source_only:
