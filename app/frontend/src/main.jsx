@@ -17,6 +17,61 @@ function Arrow() {
   return <span aria-hidden="true">↗</span>;
 }
 
+function PostCard({ post }) {
+  const [reporting, setReporting] = useState(false);
+  const [reportSent, setReportSent] = useState(false);
+  const [reportError, setReportError] = useState('');
+  const tone = Number(post.id) % 4;
+  const postedAt = new Date(post.created_at);
+
+  async function reportPost(event) {
+    event.preventDefault();
+    if (reporting || reportSent) return;
+    const reason = new FormData(event.currentTarget).get('reason');
+    setReporting(true);
+    setReportError('');
+    try {
+      await api(`/api/posts/${post.id}/reports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      setReportSent(true);
+    } catch (error) {
+      setReportError(error.message);
+    } finally {
+      setReporting(false);
+    }
+  }
+
+  return <article id={`post-${post.id}`} className="post-card" tabIndex={-1}>
+    <div className="post-meta">
+      <span className={`post-avatar tone-${tone}`} aria-hidden="true">{['✳', '◒', '✺', '◈'][tone]}</span>
+      <span>Someone, somewhere</span>
+      <time dateTime={post.created_at} title={postedAt.toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(postedAt)}</time>
+    </div>
+    <p className="post-body">{post.body}</p>
+    <details className="post-report">
+      <summary className="post-foot" aria-label="Report">
+        <span className="post-number">THOUGHT {String(post.id).padStart(3, '0')}</span>
+        <span className="report-action">Report</span>
+      </summary>
+      {!reportSent && <form onSubmit={reportPost}>
+        <label htmlFor={`reason-${post.id}`}>Reason</label>
+        <select id={`reason-${post.id}`} name="reason" defaultValue="" required disabled={reporting}>
+          <option value="" disabled>Choose a reason</option>
+          <option value="spam">Spam</option>
+          <option value="harassment">Harassment</option>
+          <option value="personal_information">Personal information</option>
+        </select>
+        <button className="outline-button" disabled={reporting}>{reporting ? 'Sending…' : 'Send report'}</button>
+      </form>}
+      {reportError && <p role="alert" className="error-message">{reportError}</p>}
+      <p role="status" className={reportSent ? 'success-message' : 'sr-only'}>{reportSent ? 'Report received.' : ''}</p>
+    </details>
+  </article>;
+}
+
 function App() {
   const newsfeed = window.location.pathname === '/feed';
   const [posts, setPosts] = useState([]);
@@ -28,7 +83,7 @@ function App() {
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [sharedPost, setSharedPost] = useState(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [searchDraft, setSearchDraft] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
@@ -36,6 +91,9 @@ function App() {
   const dialog = useRef(null);
   const requestId = useRef(0);
   const length = Array.from(body).length;
+  const sharedPostInFeed = sharedPost && posts.some(post => post.id === sharedPost.id);
+  const sharedPostOutsidePage = sharedPost && !sharedPostInFeed && cursor
+    && BigInt(sharedPost.id) < BigInt(cursor);
 
   async function loadPosts(before = null, query = searchTerm) {
     const id = ++requestId.current;
@@ -60,6 +118,7 @@ function App() {
 
   useEffect(() => { loadPosts(null, searchTerm); }, []);
   useEffect(() => {
+    if (!newsfeed) return;
     function syncSearchFromUrl() {
       const query = new URLSearchParams(window.location.search).get('q') || '';
       setSearchDraft(query);
@@ -68,7 +127,7 @@ function App() {
     }
     window.addEventListener('popstate', syncSearchFromUrl);
     return () => window.removeEventListener('popstate', syncSearchFromUrl);
-  }, []);
+  }, [newsfeed]);
   useEffect(() => {
     if (privacyOpen) dialog.current.showModal();
     else dialog.current.close();
@@ -79,16 +138,16 @@ function App() {
     if (posting || !body.trim() || length > MAX_LENGTH) return;
     setPosting(true);
     setPostError('');
-    setNotice('');
+    setSharedPost(null);
     try {
       const post = await api('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) });
       ++requestId.current;
       setLoading(false);
       setFeedError('');
-      setPosts(current => [post, ...current]);
+      setPosts(current => [post, ...current.filter(existing => existing.id !== post.id)]);
       setBody('');
-      setNotice('Your thought is out there. Thank you for sharing.');
-      await loadPosts();
+      setSharedPost(post);
+      await loadPosts(null, '');
     } catch (error) { setPostError(error.message); }
     finally { setPosting(false); }
   }
@@ -115,7 +174,11 @@ function App() {
   return <>
     <header className="header">
       <a className="wordmark" href="/" aria-label="Unsaid home"><span className="brand-mark" aria-hidden="true">u.</span>unsaid</a>
-      <nav aria-label="Main navigation">{newsfeed ? <a className="text-button" href="/">Home</a> : <a className="text-button" href="/feed">Newsfeed</a>}<button className="text-button privacy-link" onClick={() => setPrivacyOpen(true)}>A note on privacy</button><button className="nav-write" onClick={startWriting}>Let it out <Arrow /></button></nav>
+      <nav aria-label="Main navigation">
+        {newsfeed ? <a className="text-button" href="/">Home</a> : <a className="text-button" href="/feed">Browse thoughts</a>}
+        <button className="nav-write" onClick={startWriting}>Let it out <Arrow /></button>
+        <button className="text-button privacy-link" onClick={() => setPrivacyOpen(true)}>A note on privacy</button>
+      </nav>
     </header>
     {newsfeed ? <main className="newsfeed-page">
       <section className="newsfeed-intro">
@@ -133,7 +196,7 @@ function App() {
       <section className="newsfeed-results" aria-label="Community newsfeed">
         <div className="feed-heading"><h2>{searchTerm ? `Thoughts about “${searchTerm}”` : 'Latest thoughts'} <span aria-hidden="true">↘</span></h2><button className="refresh-button" onClick={() => loadPosts(null, searchTerm)} disabled={loading}>Newest first <span aria-hidden="true">↻</span></button></div>
         <div className="feed" aria-busy={loading}>
-          {posts.map(post => <article className="post-card" key={post.id}><div className="post-meta"><span className={`post-avatar tone-${Number(post.id) % 4}`} aria-hidden="true">{['✳', '◒', '✺', '◈'][Number(post.id) % 4]}</span><span>Someone, somewhere</span><time dateTime={post.created_at} title={new Date(post.created_at).toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(post.created_at))}</time></div><p className="post-body">{post.body}</p><div className="post-foot"><span className="post-number">THOUGHT {String(post.id).padStart(3, '0')}</span><span className="small-orbit" aria-label="Shared anonymously">◌</span></div></article>)}
+          {posts.map(post => <PostCard key={post.id} post={post} />)}
           {loading && <div className="loading-state" role="status"><span className="loading-dot" /> Gathering thoughts…</div>}
           {feedError && <div className="feed-state" role="alert"><h3>A moment of quiet.</h3><p>{feedError}</p><button className="outline-button" onClick={() => loadPosts(retryBefore, retryQuery)}>Try again <Arrow /></button></div>}
           {!loading && !feedError && posts.length === 0 && <div className="feed-state empty-state"><span className="empty-symbol" aria-hidden="true">✳</span><h3>{searchTerm ? 'No matching thoughts yet.' : <>Every conversation starts<br />with one thought.</>}</h3><p>{searchTerm ? 'Try another word, or clear your search to browse everything.' : 'This space is yours. Be the first to leave something here.'}</p>{searchTerm ? <button className="outline-button" onClick={() => { setSearchDraft(''); setSearchTerm(''); window.history.pushState({}, '', '/feed'); loadPosts(null, ''); }}>Clear search</button> : <a className="outline-button" href="/#thought">Write the first thought <Arrow /></a>}</div>}
@@ -155,15 +218,21 @@ function App() {
         <form className="composer" onSubmit={submit}>
           <div className="composer-heading"><span className="anonymous-avatar" aria-hidden="true">✳</span><div><strong>You, anonymously</strong><span>A thought, a confession, a small win.</span></div><span className="private-tag"><span aria-hidden="true">◈</span> NO NAME NEEDED</span></div>
           <label className="sr-only" htmlFor="thought">Your anonymous post</label>
-          <textarea ref={textarea} id="thought" placeholder="What’s something you haven’t said out loud?" value={body} onChange={event => { setBody(event.target.value); setNotice(''); }} disabled={posting} aria-describedby="post-help post-count" />
+          <textarea ref={textarea} id="thought" placeholder="What’s a small thing that stayed with you today?" value={body} onChange={event => { setBody(event.target.value); setSharedPost(null); }} disabled={posting} aria-describedby="post-help post-count" />
+          <p id="post-help" className="composer-help">Your post will be public and searchable. Your name won’t appear. Leave out identifying details.</p>
           <div className="composer-bottom"><span id="post-count" className={length > MAX_LENGTH ? 'over-limit' : ''}>{length.toLocaleString()} <span>/ 1,000</span></span><button className="post-button" disabled={posting || !body.trim() || length > MAX_LENGTH}>{posting ? 'Sharing…' : 'Share a thought'} <Arrow /></button></div>
-          <p id="post-help" className="composer-help">Be kind. Leave names and personal details out.</p>
           {postError && <p role="alert" className="error-message">{postError} Your draft is still here.</p>}
-          <p role="status" className={notice ? 'success-message' : 'sr-only'}>{notice}</p>
+          <p role="status" className={sharedPost ? 'success-message' : 'sr-only'}>
+            {sharedPost && <>
+              Your thought is out there.{' '}
+              {(sharedPostInFeed || sharedPostOutsidePage) && <a href={`#post-${sharedPost.id}`}>View your thought</a>}
+            </>}
+          </p>
         </form>
+        {sharedPostOutsidePage && <PostCard post={sharedPost} />}
         <div className="feed-heading"><h2>The things we carry <span aria-hidden="true">↘</span></h2><button className="refresh-button" onClick={() => loadPosts(null, '')} disabled={loading}>Newest first <span aria-hidden="true">↻</span></button></div>
         <div className="feed" aria-busy={loading}>
-          {posts.map(post => <article className="post-card" key={post.id}><div className="post-meta"><span className={`post-avatar tone-${Number(post.id) % 4}`} aria-hidden="true">{['✳', '◒', '✺', '◈'][Number(post.id) % 4]}</span><span>Someone, somewhere</span><time dateTime={post.created_at} title={new Date(post.created_at).toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(post.created_at))}</time></div><p className="post-body">{post.body}</p><div className="post-foot"><span className="post-number">THOUGHT {String(post.id).padStart(3, '0')}</span><span className="small-orbit" aria-label="Shared anonymously">◌</span></div></article>)}
+          {posts.map(post => <PostCard key={post.id} post={post} />)}
           {loading && <div className="loading-state" role="status"><span className="loading-dot" /> Gathering thoughts…</div>}
           {feedError && <div className="feed-state" role="alert"><h3>A moment of quiet.</h3><p>{feedError}</p><button className="outline-button" onClick={() => loadPosts(retryBefore)}>Try again <Arrow /></button></div>}
           {!loading && !feedError && posts.length === 0 && <div className="feed-state empty-state"><span className="empty-symbol" aria-hidden="true">✳</span><h3>Every conversation starts<br />with one thought.</h3><p>This space is yours. Be the first to leave something here.</p><button className="outline-button" onClick={startWriting}>Write the first thought <Arrow /></button></div>}

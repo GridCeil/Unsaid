@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS unsaid_private.moderation (
     reason TEXT NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 500),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS unsaid_private.reports (
+    post_id BIGINT NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL CHECK (reason IN ('spam', 'harassment', 'personal_information')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMPTZ,
+    PRIMARY KEY(post_id, reason)
+);
+CREATE INDEX IF NOT EXISTS reports_pending ON unsaid_private.reports(created_at, post_id, reason)
+WHERE reviewed_at IS NULL;
 CREATE TABLE IF NOT EXISTS unsaid_private.metrics (
     minute TIMESTAMPTZ NOT NULL,
     status INTEGER NOT NULL,
@@ -93,6 +102,18 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION unsaid_private.submit_report(p_id BIGINT, p_reason TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, unsaid_private, pg_temp
+AS $$
+BEGIN
+    PERFORM 1 FROM public.posts WHERE id=p_id FOR KEY SHARE;
+    IF NOT FOUND THEN RETURN FALSE; END IF;
+    INSERT INTO unsaid_private.reports(post_id, reason) VALUES(p_id, p_reason)
+    ON CONFLICT(post_id, reason) DO NOTHING;
+    RETURN TRUE;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION unsaid_private.remove_post(p_id BIGINT, p_operator TEXT, p_reason TEXT)
 RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, unsaid_private, pg_temp
 AS $$
@@ -142,5 +163,7 @@ REVOKE ALL ON SEQUENCE public.posts_id_seq FROM PUBLIC, unsaid_web, unsaid_moder
 GRANT USAGE ON SCHEMA public, unsaid_private TO unsaid_web, unsaid_moderator;
 GRANT SELECT ON public.posts TO unsaid_web, unsaid_moderator;
 GRANT EXECUTE ON FUNCTION unsaid_private.submit_post(TEXT,TEXT), unsaid_private.record_metric(INTEGER,DOUBLE PRECISION) TO unsaid_web;
+GRANT EXECUTE ON FUNCTION unsaid_private.submit_report(BIGINT,TEXT) TO unsaid_web;
 GRANT EXECUTE ON FUNCTION unsaid_private.remove_post(BIGINT,TEXT,TEXT), unsaid_private.prune_security() TO unsaid_moderator;
-GRANT SELECT ON unsaid_private.capacity, unsaid_private.metrics, unsaid_private.moderation TO unsaid_moderator;
+GRANT SELECT ON unsaid_private.capacity, unsaid_private.metrics, unsaid_private.moderation, unsaid_private.reports TO unsaid_moderator;
+GRANT UPDATE (reviewed_at) ON unsaid_private.reports TO unsaid_moderator;

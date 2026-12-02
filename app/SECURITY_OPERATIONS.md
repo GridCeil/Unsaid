@@ -66,6 +66,8 @@ python app/scripts/check_deployment.py https://YOUR-SERVICE.onrender.com
 
 This read-only command checks HTTPS/header behavior only and always reports proxy, database isolation and restore verification separately as not verified. It never declares a release ready.
 
+Flask caps request parsing at 8 KiB. The current Waitress launcher keeps its default 1 GiB body limit before handing requests to Flask. Before enabling public posting, set an 8 KiB request-body limit in Waitress (`--max-request-body-size=8192`) or at the reverse proxy. If the proxy enforces the limit, restrict direct access to Waitress. Verify oversized requests are rejected at each public ingress.
+
 Configure `TRUSTED_PROXY_CIDRS` and `TRUSTED_PROXY_HOPS` only after verifying the actual deployment path. Do not use wildcard CIDRs or assume a fixed hop count from a blog post. From two independent clients, confirm effective client identity is distinct; prepend forged `X-Forwarded-For` values and verify they do not change the identity or reset rate limits. Test the direct origin and every alternate ingress, including a custom domain. Do not expose raw addresses in application logs while testing. If the provider cannot supply a trustworthy chain, keep posting disabled and use a verified trusted ingress. Enable `PUBLIC_POSTING_ENABLED=true` only after these checks and the release gates are recorded.
 
 ## Moderation and capacity
@@ -74,10 +76,14 @@ Use a private terminal with only `MODERATOR_DATABASE_URL` set to the moderator c
 
 ```sh
 python -m backend.manage list-posts
+python -m backend.manage list-reports --limit 20
+python -m backend.manage dismiss-report POST_ID REASON
 python -m backend.manage delete-post POST_ID --reason 'Reason for removal' --operator 'Operator name'
 python -m backend.manage security-status
 python -m backend.manage prune-security
 ```
+
+Run the migration above before starting the new app against an existing database. Reports contain the post ID, a fixed reason, and timestamps. The queue groups repeated reports for the same post and reason without saving who reported them. Use the reason returned by `list-reports` to dismiss a report and keep the post, or use `delete-post` to remove the post and its reports.
 
 Deletion is permanent after backups expire. Verify the post ID before running the command. Audit records contain the ID, operator, reason and time, not a copy of the deleted post. Do not put post bodies or sensitive details into reasons. Prune expired limiter records and moderation records beyond 90 days on a daily private maintenance job. At 80% capacity investigate growth; at 95% prioritize moderation or deliberate capacity changes. At the limit the application pauses posting and preserves existing posts.
 

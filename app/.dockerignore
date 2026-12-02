@@ -1,6 +1,10 @@
 node_modules
 .venv
+.venv-win312
 .runtime
 frontend/dist
 **/__pycache__
 .env
+**/.desloppify
+backend/scorecard.png
+frontend/scorecard.png

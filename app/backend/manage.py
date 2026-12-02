@@ -66,6 +66,34 @@ def list_posts(before, limit):
     click.echo(json.dumps(rows, default=str))
 
 
+@cli.command('list-reports')
+@click.option('--limit', default=20, type=click.IntRange(1, 100))
+def list_reports(limit):
+    """List the oldest pending reports."""
+    with moderator_connection() as database:
+        rows = database.execute(
+            'SELECT r.post_id, r.reason, r.created_at, p.body FROM unsaid_private.reports r '
+            'JOIN public.posts p ON p.id=r.post_id WHERE r.reviewed_at IS NULL '
+            'ORDER BY r.created_at, r.post_id, r.reason LIMIT %s', (limit,),
+        ).fetchall()
+    click.echo(json.dumps(rows, default=str))
+
+
+@cli.command('dismiss-report')
+@click.argument('post_id', type=click.IntRange(1, 2**63 - 1))
+@click.argument('reason')
+def dismiss_report(post_id, reason):
+    """Clear a report from the queue while keeping the post public."""
+    with moderator_connection() as database:
+        reviewed = database.execute(
+            'UPDATE unsaid_private.reports SET reviewed_at=CURRENT_TIMESTAMP '
+            'WHERE post_id=%s AND reason=%s AND reviewed_at IS NULL', (post_id, reason),
+        ).rowcount
+    if not reviewed:
+        raise click.ClickException('Pending report not found.')
+    click.echo(f'Dismissed {reason} report for post {post_id}.')
+
+
 @cli.command('delete-post')
 @click.argument('post_id', type=click.IntRange(min=1))
 @click.option('--reason', required=True)

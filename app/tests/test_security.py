@@ -136,6 +136,41 @@ class SecurityTests(unittest.TestCase):
             database.execute('SELECT unsaid_private.prune_security()')
         self.assertEqual(self.sql('SELECT count(*) FROM unsaid_private.moderation')[0][0], 0)
 
+    def test_post_reports_validate_deduplicate_and_stay_private(self):
+        post = self.post(body='Synthetic reported thought').json
+        post_id = post['id']
+        path = f'/api/posts/{post_id}/reports'
+        for payload in ([], {}, {'reason': []}, {'reason': 'unknown'}, {'reason': 'spam', 'note': 'extra'}):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.client.post(path, json=payload).status_code, 400)
+        self.assertEqual(self.client.post('/api/posts/999999/reports', json={'reason': 'spam'}).status_code, 404)
+
+        for _ in range(2):
+            response = self.client.post(path, json={'reason': 'spam'})
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(response.json, {'status': 'accepted'})
+        self.assertEqual(self.client.get('/api/posts').json['posts'], [post])
+        self.assertEqual(self.client.get(path).status_code, 405)
+        with psycopg.connect(self.web, autocommit=True) as database:
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                database.execute('SELECT * FROM unsaid_private.reports')
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                database.execute('UPDATE unsaid_private.reports SET reviewed_at = now()')
+
+        runner = CliRunner()
+        with patch.dict(os.environ, {'MODERATOR_DATABASE_URL': self.moderator}):
+            listed = runner.invoke(cli, ['list-reports'])
+            self.assertEqual(listed.exit_code, 0, listed.output)
+            reports = json.loads(listed.output)
+            self.assertEqual(len(reports), 1)
+            self.assertEqual(set(reports[0]), {'post_id', 'reason', 'created_at', 'body'})
+            self.assertEqual((str(reports[0]['post_id']), reports[0]['reason'], reports[0]['body']), (post_id, 'spam', post['body']))
+
+            dismissed = runner.invoke(cli, ['dismiss-report', post_id, 'spam'])
+            self.assertEqual(dismissed.exit_code, 0, dismissed.output)
+            self.assertEqual(self.client.post(path, json={'reason': 'spam'}).status_code, 202)
+            self.assertEqual(json.loads(runner.invoke(cli, ['list-reports']).output), [])
+
     def test_migration_preserves_posts_and_recounts(self):
         post = self.post().json
         migrate_database(self.admin, WEB_PASSWORD, MODERATOR_PASSWORD)

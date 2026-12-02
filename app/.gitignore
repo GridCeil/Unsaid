@@ -1,7 +1,11 @@
 node_modules/
 frontend/dist/
 .venv/
+/.venv-win312/
 .runtime/
 __pycache__/
 .env
 .pytest_cache/
+.desloppify/
+/backend/scorecard.png
+/frontend/scorecard.png

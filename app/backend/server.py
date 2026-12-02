@@ -8,7 +8,7 @@ from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from .database import connection
-from .security import client_hash, proxy_networks
+from .security import client_address, client_hash, proxy_networks
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS posts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
+REPORT_REASONS = ("spam", "harassment", "personal_information")
 
 
 def create_app(database_url=None, *, settings=None):
@@ -112,6 +113,27 @@ def create_app(database_url=None, *, settings=None):
             message = 'Too many posts. Please wait before trying again.' if post['status'] == 429 else 'Posting is temporarily paused because this space has reached a safety limit.'
             return jsonify(error=message), post['status'], {'Retry-After': str(post['retry_after'])}
         return jsonify(serialize(post)), 201
+
+    @app.post("/api/posts/<int:post_id>/reports")
+    def report_post(post_id):
+        if not app.config['PUBLIC_POSTING_ENABLED']:
+            return jsonify(error='Reporting is temporarily paused.'), 503, {'Retry-After': '60'}
+        if not 0 < post_id < 2**63:
+            return jsonify(error="Thought not found."), 404
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != {"reason"} or data["reason"] not in REPORT_REASONS:
+            return jsonify(error="Choose a valid report reason."), 400
+        try:
+            client_address(request, app.config)
+        except ValueError:
+            return jsonify(error='Unable to verify this connection. Please try again.'), 503, {'Retry-After': '60'}
+        with connect() as connection:
+            accepted = connection.execute(
+                'SELECT unsaid_private.submit_report(%s,%s) AS accepted', (post_id, data["reason"])
+            ).fetchone()['accepted']
+        if not accepted:
+            return jsonify(error="Thought not found."), 404
+        return jsonify(status="accepted"), 202
 
     @app.get("/api/health")
     def health():

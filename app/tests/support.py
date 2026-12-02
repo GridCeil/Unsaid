@@ -29,7 +29,7 @@ def prepare_database():
 
 def reset_database(admin):
     with psycopg.connect(admin) as database:
-        database.execute('TRUNCATE public.posts, unsaid_private.clients, unsaid_private.metrics, unsaid_private.moderation RESTART IDENTITY')
+        database.execute('TRUNCATE public.posts, unsaid_private.clients, unsaid_private.metrics, unsaid_private.moderation RESTART IDENTITY CASCADE')
         database.execute("UPDATE unsaid_private.capacity SET post_count=0, body_bytes=0, max_posts=100000, max_bytes=104857600, max_clients=100000, successes='{}'")
 
 
