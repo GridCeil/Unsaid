@@ -3,21 +3,42 @@ services:
     image: postgres:18
     environment:
       POSTGRES_DB: unsaid
-      POSTGRES_USER: unsaid
+      POSTGRES_USER: unsaid_owner
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U unsaid -d unsaid"]
+      test: ["CMD-SHELL", "pg_isready -U unsaid_owner -d unsaid"]
       interval: 3s
       timeout: 3s
       retries: 20
+  migrate:
+    build: .
+    profiles: ["operations"]
+    command: ["python", "-m", "backend.manage", "migrate"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://unsaid_owner:${POSTGRES_PASSWORD}@db:5432/unsaid
+      WEB_DATABASE_PASSWORD: ${WEB_DATABASE_PASSWORD:?Set WEB_DATABASE_PASSWORD}
+      MODERATOR_DATABASE_PASSWORD: ${MODERATOR_DATABASE_PASSWORD:?Set MODERATOR_DATABASE_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
   web:
     build: .
     ports:
       - "127.0.0.1:5000:5000"
     environment:
-      DATABASE_URL: postgresql://unsaid:${POSTGRES_PASSWORD}@db:5432/unsaid
+      DATABASE_URL: postgresql://unsaid_web:${WEB_DATABASE_PASSWORD}@db:5432/unsaid
+      LIMITER_HASH_KEY: ${LIMITER_HASH_KEY:?Set LIMITER_HASH_KEY}
+      APP_ENV: local
+      PUBLIC_POSTING_ENABLED: "true"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       db:
         condition: service_healthy

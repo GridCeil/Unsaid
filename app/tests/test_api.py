@@ -8,23 +8,20 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import psycopg
-from server import SCHEMA, create_app
+from support import app_for as create_app, prepare_database, reset_database
 
 
 class PostApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.url = os.environ["TEST_DATABASE_URL"]
+        cls.admin, cls.url, cls.moderator = prepare_database()
         cls.app = create_app(cls.url)
         cls.app.config["TESTING"] = True
-        with psycopg.connect(cls.url) as connection:
-            connection.execute(SCHEMA)
 
     def setUp(self):
-        with psycopg.connect(self.url) as connection:
-            connection.execute("TRUNCATE posts RESTART IDENTITY")
+        reset_database(self.admin)
         self.client = self.app.test_client()
 
     def test_post_persists_across_application_instances_and_has_no_identity(self):
@@ -42,7 +39,7 @@ class PostApiTests(unittest.TestCase):
     def test_newest_first_pagination_has_no_gaps_or_duplicates(self):
         ids = []
         for number in range(23):
-            result = self.client.post("/api/posts", json={"body": f"Synthetic thought {number}"})
+            result = self.client.post("/api/posts", json={"body": f"Synthetic thought {number}"}, environ_overrides={'REMOTE_ADDR': f'192.0.2.{number+1}'})
             self.assertEqual(result.status_code, 201)
             ids.append(result.json["id"])
         first = self.client.get("/api/posts").json
@@ -50,6 +47,28 @@ class PostApiTests(unittest.TestCase):
         self.assertEqual(len(first["posts"]), 20)
         self.assertEqual([post["id"] for post in first["posts"] + second["posts"]], ids[::-1])
         self.assertIsNone(second["next_cursor"])
+
+    def test_newsfeed_search_is_case_insensitive_literal_and_paginated(self):
+        thoughts = ["A Quiet Morning", "quiet courage", "100% honest", "a different day"]
+        for number, body in enumerate(thoughts):
+            result = self.client.post('/api/posts', json={'body': body}, environ_overrides={'REMOTE_ADDR': f'192.0.2.{number + 1}'})
+            self.assertEqual(result.status_code, 201)
+
+        results = self.client.get('/api/posts?q=QUIET').json['posts']
+        self.assertEqual([post['body'] for post in results], ['quiet courage', 'A Quiet Morning'])
+        self.assertEqual([post['body'] for post in self.client.get('/api/posts?q=%25').json['posts']], ['100% honest'])
+        self.assertEqual(self.client.get("/api/posts?q=' OR 1=1 --").json['posts'], [])
+        self.assertEqual(self.client.get('/api/posts?q=missing').json['posts'], [])
+        self.assertEqual(self.client.get('/api/posts?q=' + 'x' * 101).status_code, 400)
+
+        for number in range(23):
+            result = self.client.post('/api/posts', json={'body': f'common thought {number}'}, environ_overrides={'REMOTE_ADDR': f'198.51.100.{number + 1}'})
+            self.assertEqual(result.status_code, 201)
+        first = self.client.get('/api/posts?q=common').json
+        second = self.client.get(f"/api/posts?q=common&before={first['next_cursor']}").json
+        self.assertEqual(len(first['posts']), 20)
+        self.assertEqual([post['id'] for post in first['posts'] + second['posts']], [str(number) for number in range(27, 4, -1)])
+        self.assertIsNone(second['next_cursor'])
 
     def test_invalid_content_is_rejected_and_not_stored(self):
         for body in [None, [], {}, {"body": None}, {"body": 5}, {"body": ""}, {"body": " \n\t "}, {"body": "x" * 1001}, {"body": "a\x00b"}, {"body": "hello", "author": "name"}]:

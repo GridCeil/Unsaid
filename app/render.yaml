@@ -1,0 +1,26 @@
+# Choose this file as the Blueprint path. Provision the database separately.
+# DATABASE_URL must use unsaid_web, never Render's owner connection string.
+services:
+  - type: web
+    name: unsaid
+    runtime: docker
+    rootDir: app
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: false
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: LIMITER_HASH_KEY
+        generateValue: true
+      - key: APP_ENV
+        value: production
+      - key: PUBLIC_POSTING_ENABLED
+        value: "false"
+      - key: PORT
+        value: "10000"
+      - key: TRUSTED_PROXY_CIDRS
+        sync: false
+      - key: TRUSTED_PROXY_HOPS
+        sync: false

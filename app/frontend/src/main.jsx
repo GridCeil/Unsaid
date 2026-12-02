@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import './newsfeed.css';
 
 const MAX_LENGTH = 1000;
 
@@ -17,28 +18,36 @@ function Arrow() {
 }
 
 function App() {
+  const newsfeed = window.location.pathname === '/feed';
   const [posts, setPosts] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
   const [retryBefore, setRetryBefore] = useState(null);
+  const [retryQuery, setRetryQuery] = useState('');
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState('');
   const [notice, setNotice] = useState('');
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [searchDraft, setSearchDraft] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
+  const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const textarea = useRef(null);
   const dialog = useRef(null);
   const requestId = useRef(0);
   const length = Array.from(body).length;
 
-  async function loadPosts(before = null) {
+  async function loadPosts(before = null, query = searchTerm) {
     const id = ++requestId.current;
     setLoading(true);
     setFeedError('');
     setRetryBefore(before);
+    setRetryQuery(query);
     try {
-      const data = await api(`/api/posts${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+      const params = new URLSearchParams();
+      if (before) params.set('before', before);
+      if (query) params.set('q', query);
+      const data = await api(`/api/posts${params.size ? `?${params}` : ''}`);
       if (id !== requestId.current) return;
       setPosts(current => before ? [...current, ...data.posts.filter(post => !current.some(existing => existing.id === post.id))] : data.posts);
       setCursor(data.next_cursor);
@@ -49,7 +58,17 @@ function App() {
     }
   }
 
-  useEffect(() => { loadPosts(); }, []);
+  useEffect(() => { loadPosts(null, searchTerm); }, []);
+  useEffect(() => {
+    function syncSearchFromUrl() {
+      const query = new URLSearchParams(window.location.search).get('q') || '';
+      setSearchDraft(query);
+      setSearchTerm(query);
+      loadPosts(null, query);
+    }
+    window.addEventListener('popstate', syncSearchFromUrl);
+    return () => window.removeEventListener('popstate', syncSearchFromUrl);
+  }, []);
   useEffect(() => {
     if (privacyOpen) dialog.current.showModal();
     else dialog.current.close();
@@ -75,16 +94,54 @@ function App() {
   }
 
   function startWriting() {
+    if (!textarea.current) {
+      window.location.assign('/#thought');
+      return;
+    }
     textarea.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     textarea.current.focus({ preventScroll: true });
+  }
+
+  function searchPosts(event) {
+    event.preventDefault();
+    const query = searchDraft.trim();
+    setSearchTerm(query);
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    window.history.pushState({}, '', `/feed${params.size ? `?${params}` : ''}`);
+    loadPosts(null, query);
   }
 
   return <>
     <header className="header">
       <a className="wordmark" href="/" aria-label="Unsaid home"><span className="brand-mark" aria-hidden="true">u.</span>unsaid</a>
-      <nav aria-label="Main navigation"><button className="text-button privacy-link" onClick={() => setPrivacyOpen(true)}>A note on privacy</button><button className="nav-write" onClick={startWriting}>Let it out <Arrow /></button></nav>
+      <nav aria-label="Main navigation">{newsfeed ? <a className="text-button" href="/">Home</a> : <a className="text-button" href="/feed">Newsfeed</a>}<button className="text-button privacy-link" onClick={() => setPrivacyOpen(true)}>A note on privacy</button><button className="nav-write" onClick={startWriting}>Let it out <Arrow /></button></nav>
     </header>
-    <main className="layout">
+    {newsfeed ? <main className="newsfeed-page">
+      <section className="newsfeed-intro">
+        <span className="eyebrow"><span className="small-star" aria-hidden="true">✳</span> A SHARED SPACE. NO NAMES.</span>
+        <h1>The things<br />we <em>carry.</em></h1>
+        <p>Small thoughts, honest moments, and reminders that none of us are alone.</p>
+        <form className="search-form" role="search" onSubmit={searchPosts}>
+          <label className="sr-only" htmlFor="post-search">Search the newsfeed</label>
+          <span className="search-icon" aria-hidden="true">⌕</span>
+          <input id="post-search" type="search" maxLength="100" placeholder="Search thoughts…" value={searchDraft} onChange={event => setSearchDraft(event.target.value)} />
+          <button className="search-button" type="submit">Search</button>
+        </form>
+        <p className="search-hint">Search public thoughts by keyword. Results stay anonymous.</p>
+      </section>
+      <section className="newsfeed-results" aria-label="Community newsfeed">
+        <div className="feed-heading"><h2>{searchTerm ? `Thoughts about “${searchTerm}”` : 'Latest thoughts'} <span aria-hidden="true">↘</span></h2><button className="refresh-button" onClick={() => loadPosts(null, searchTerm)} disabled={loading}>Newest first <span aria-hidden="true">↻</span></button></div>
+        <div className="feed" aria-busy={loading}>
+          {posts.map(post => <article className="post-card" key={post.id}><div className="post-meta"><span className={`post-avatar tone-${Number(post.id) % 4}`} aria-hidden="true">{['✳', '◒', '✺', '◈'][Number(post.id) % 4]}</span><span>Someone, somewhere</span><time dateTime={post.created_at} title={new Date(post.created_at).toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(post.created_at))}</time></div><p className="post-body">{post.body}</p><div className="post-foot"><span className="post-number">THOUGHT {String(post.id).padStart(3, '0')}</span><span className="small-orbit" aria-label="Shared anonymously">◌</span></div></article>)}
+          {loading && <div className="loading-state" role="status"><span className="loading-dot" /> Gathering thoughts…</div>}
+          {feedError && <div className="feed-state" role="alert"><h3>A moment of quiet.</h3><p>{feedError}</p><button className="outline-button" onClick={() => loadPosts(retryBefore, retryQuery)}>Try again <Arrow /></button></div>}
+          {!loading && !feedError && posts.length === 0 && <div className="feed-state empty-state"><span className="empty-symbol" aria-hidden="true">✳</span><h3>{searchTerm ? 'No matching thoughts yet.' : <>Every conversation starts<br />with one thought.</>}</h3><p>{searchTerm ? 'Try another word, or clear your search to browse everything.' : 'This space is yours. Be the first to leave something here.'}</p>{searchTerm ? <button className="outline-button" onClick={() => { setSearchDraft(''); setSearchTerm(''); window.history.pushState({}, '', '/feed'); loadPosts(null, ''); }}>Clear search</button> : <a className="outline-button" href="/#thought">Write the first thought <Arrow /></a>}</div>}
+          {cursor && !loading && !feedError && <button className="load-more" onClick={() => loadPosts(cursor, searchTerm)}>A few more thoughts <span aria-hidden="true">↓</span></button>}
+        </div>
+        <footer className="feed-footer"><span aria-hidden="true">✳</span> Different lives. Familiar feelings.</footer>
+      </section>
+    </main> : <main className="layout">
       <aside className="intro">
         <div className="eyebrow"><span className="small-star">✳</span> A SHARED SPACE. NO NAMES.</div>
         <h1>Some things<br />are easier<br />left <em>unsaid.</em></h1>
@@ -104,7 +161,7 @@ function App() {
           {postError && <p role="alert" className="error-message">{postError} Your draft is still here.</p>}
           <p role="status" className={notice ? 'success-message' : 'sr-only'}>{notice}</p>
         </form>
-        <div className="feed-heading"><h2>The things we carry <span aria-hidden="true">↘</span></h2><button className="refresh-button" onClick={() => loadPosts()} disabled={loading}>Newest first <span aria-hidden="true">↻</span></button></div>
+        <div className="feed-heading"><h2>The things we carry <span aria-hidden="true">↘</span></h2><button className="refresh-button" onClick={() => loadPosts(null, '')} disabled={loading}>Newest first <span aria-hidden="true">↻</span></button></div>
         <div className="feed" aria-busy={loading}>
           {posts.map(post => <article className="post-card" key={post.id}><div className="post-meta"><span className={`post-avatar tone-${Number(post.id) % 4}`} aria-hidden="true">{['✳', '◒', '✺', '◈'][Number(post.id) % 4]}</span><span>Someone, somewhere</span><time dateTime={post.created_at} title={new Date(post.created_at).toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(post.created_at))}</time></div><p className="post-body">{post.body}</p><div className="post-foot"><span className="post-number">THOUGHT {String(post.id).padStart(3, '0')}</span><span className="small-orbit" aria-label="Shared anonymously">◌</span></div></article>)}
           {loading && <div className="loading-state" role="status"><span className="loading-dot" /> Gathering thoughts…</div>}
@@ -114,7 +171,7 @@ function App() {
         </div>
         <footer className="feed-footer"><span aria-hidden="true">✳</span> Different lives. Familiar feelings.</footer>
       </section>
-    </main>
+    </main>}
     <dialog ref={dialog} onCancel={() => setPrivacyOpen(false)} onClick={event => { if (event.target === dialog.current) setPrivacyOpen(false); }} aria-labelledby="privacy-title"><div className="dialog-content"><button className="dialog-close" aria-label="Close privacy note" onClick={() => setPrivacyOpen(false)}>×</button><span className="eyebrow">A NOTE ON PRIVACY</span><h2 id="privacy-title">Your words.<br />Without your name.</h2><p>Unsaid has no accounts, profiles, or public author identities. Posts contain only your text, a post number, and the time you shared it.</p><p>Everything you post is public. Don’t include names, contact details, or anything that could identify you or someone else. Posts cannot currently be edited or deleted from this app.</p><p>This is not a guarantee of complete anonymity: your hosting provider or network may retain connection logs such as IP addresses.</p><button className="post-button" onClick={() => setPrivacyOpen(false)}>Got it <Arrow /></button></div></dialog>
   </>;
 }

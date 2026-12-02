@@ -1,38 +1,25 @@
 # Unsaid
 
-A responsive anonymous text feed built with React, Flask, and PostgreSQL. No accounts or public author identities. Readers can publish thoughts up to 1,000 Unicode characters, browse newest first, and load earlier posts.
+A responsive anonymous text feed built with React, Flask, and PostgreSQL. No accounts or public author identities. Readers can publish thoughts up to 1,000 Unicode characters, browse newest first, load earlier posts, and search the dedicated `/feed` page by keyword.
 
 The API trims leading and trailing whitespace before validating the 1–1,000 Unicode code point limit and storing a post. Whitespace-only posts are rejected; internal spacing and line breaks are preserved. The browser counter counts the current draft, including surrounding whitespace.
 
-## Run with Docker
+## Run locally
 
-Install Docker with Compose, then from this `app` directory:
-
-```sh
-cp .env.example .env
-# Edit .env and replace POSTGRES_PASSWORD with a fresh alphanumeric password.
-docker compose up --build
-```
-
-On Windows PowerShell, use `Copy-Item .env.example .env` for the first line. Open **http://localhost:5000**. PostgreSQL uses a persistent named volume; `docker compose down` stops the app without removing posts. The database port is not exposed. The app binds to localhost by default.
-
-## Local development
-
-For a single-command local server without installing PostgreSQL or Docker, install Node 22+, Python 3.12+, run `npm ci`, create and activate `.venv`, and run `python -m pip install -r backend/requirements.txt`. Then run `npm run local`. It builds React, starts a loopback-only bundled PostgreSQL server, initializes the schema, and serves the app at **http://localhost:5000**. Posts persist in the ignored `.runtime/local-postgres` directory. Stop with Ctrl+C. Set `PORT` or `LOCAL_DB_PORT` if the defaults 5000/55432 are busy. This local convenience mode does not seed fictional posts.
-
-Requires Node 22+, Python 3.12+, and PostgreSQL 16+. Create a database called `unsaid`, then:
+Install Node.js 22+ and Python 3.12+, then install dependencies from this `app` directory:
 
 ```sh
 npm ci
 python -m venv .venv
-# Activate .venv with your shell's activation command.
+# Activate .venv for your shell.
+python -m pip install --upgrade pip==26.2
 python -m pip install -r backend/requirements.txt
-export DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/unsaid'
-python -m flask --app backend.server:create_app init-db
-python -m flask --app backend.server:create_app run --port 5000
+npm run local
 ```
 
-For PowerShell, activate with `.venv\Scripts\Activate.ps1` and set the connection with `$env:DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/unsaid'`. In a second terminal, run `npm run dev` and visit **http://localhost:5173**. Vite proxies `/api` to Flask. For a single-server build, run `npm run build`, then `waitress-serve --host=127.0.0.1 --port=5000 --call backend.server:create_app`.
+Open **http://localhost:5000**. The local launcher uses protected per-user credential storage and a restricted runtime database role. It refuses unsafe credential permissions. Existing data must be backed up and migrated through the documented local migration tooling before legacy credentials are rotated. Do not delete `.runtime` or a Docker volume to repair an initialization error.
+
+For Docker, Render provisioning, migrations, private moderation, credential rotation and security release checks, follow [Security operations](SECURITY_OPERATIONS.md). Docker startup now requires distinct owner, web and moderator passwords plus a limiter key; schema initialization is an explicit operation and no longer runs in the web process.
 
 ## Checks
 
@@ -46,9 +33,9 @@ The check builds React and starts a disposable real PostgreSQL instance on a fre
 
 ## Privacy and deployment
 
-The application stores only post ID, text, and timestamp. It does not set cookies or record IP addresses, names, emails, or device identifiers in its database. React renders all post text as text, SQL values are parameterized, and the server validates every submission.
+Public posts contain only ID, text and timestamp. Separate short-lived keyed client hashes support abuse prevention; raw client addresses are not retained by the application. Private moderation records retain operator, reason, post ID and time for 90 days. React renders all post text as text, SQL values are parameterized, and the server validates every submission.
 
-Posts are public and cannot currently be edited or deleted through the UI. A privacy dialog is available from the header and explains these limits. This does not provide network anonymity: hosting providers, reverse proxies, and networks may log connection information. Do not share identifying details. Before opening a public deployment, configure HTTPS, abuse controls, a moderation/deletion process, backups, and your hosting access-log retention policy. Database credentials belong in deployment secrets. The included Docker setup is for local use; no hosted service has been configured.
+Posts are public and cannot currently be edited or deleted through the UI. A privacy dialog is available from the header and explains these limits. This does not provide network anonymity: hosting providers, reverse proxies, and networks may log connection information. Do not share identifying details. Before enabling public posting, complete the release gates in Security operations, including proxy verification, backups, restore drills and hosting access-log retention. Database credentials belong in deployment secrets. The included Docker setup is for local use; no hosted service has been configured.
 
 ## Dependencies
 

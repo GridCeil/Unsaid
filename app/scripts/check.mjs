@@ -38,7 +38,7 @@ export async function runChecks() {
     await postgres.start();
     started = true;
     console.log('Running Flask integration tests against isolated PostgreSQL.');
-    run(python, ['tests/test_api.py'], { TEST_DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${port}/postgres` });
+    run(python, ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py', '-v'], { TEST_DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${port}/postgres`, LIMITER_HASH_KEY: 'synthetic-test-secret-with-at-least-32-characters' });
   } finally {
     if (started) await postgres.stop();
     rmSync(directory, { recursive: true, force: true });

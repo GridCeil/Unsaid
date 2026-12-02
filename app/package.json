@@ -6,14 +6,16 @@
     "dev": "vite --config frontend/vite.config.js",
     "build": "vite build --config frontend/vite.config.js",
     "check": "node scripts/check.mjs",
-    "local": "node scripts/local.mjs"
+    "local": "node scripts/local.mjs",
+    "security": "python scripts/security_check.py"
   },
   "dependencies": {
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "vite": "^7.2.2",
-    "embedded-postgres": "^18.1.0-beta.15"
+    "@playwright/test": "1.65.1",
+    "embedded-postgres": "^18.1.0-beta.15",
+    "vite": "7.3.8"
   }
 }
