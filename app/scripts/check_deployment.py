@@ -33,11 +33,12 @@ def inspect(base):
         if path.startswith("/api/") and headers.get("Cache-Control") != "no-store":
             raise ValueError(f"{path}: API cache protection missing")
         response.close()
+    http_url = urllib.parse.urlunsplit(("http", parsed.netloc, "/", "", ""))
     try:
-        response = opener.open(urllib.parse.urlunsplit(("http", parsed.netloc, "/", "", "")), timeout=10)
+        response = opener.open(http_url, timeout=10)
     except urllib.error.HTTPError as error:
         response = error
-    target = urllib.parse.urlsplit(urllib.parse.urljoin(origin + "/", response.headers.get("Location", "")))
+    target = urllib.parse.urlsplit(urllib.parse.urljoin(http_url, response.headers.get("Location", "")))
     if response.status not in (301, 302, 307, 308) or target.scheme != "https" or target.netloc != parsed.netloc:
         raise ValueError("HTTP must redirect to HTTPS on the same origin")
     response.close()

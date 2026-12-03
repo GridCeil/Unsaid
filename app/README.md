@@ -6,7 +6,7 @@ The API trims leading and trailing whitespace before validating the 1–1,000 Un
 
 ## Run locally
 
-Install Node.js 22+ and Python 3.12+, then install dependencies from this `app` directory:
+Install Node.js 22+, Python 3.12+, and OpenSSL, then install dependencies from this `app` directory:
 
 ```sh
 npm ci
@@ -17,7 +17,11 @@ python -m pip install -r backend/requirements.txt
 npm run local
 ```
 
-Open **http://localhost:5000**. The local launcher uses protected per-user credential storage and a restricted runtime database role. It refuses unsafe credential permissions. Existing data must be backed up and migrated through the documented local migration tooling before legacy credentials are rotated. Do not delete `.runtime` or a Docker volume to repair an initialization error.
+Open **https://localhost:5443**. HTTP requests on port 5000 redirect to HTTPS. Set `PORT` and `HTTPS_PORT` to change those ports. The launcher creates a self-signed localhost certificate in the protected per-user state directory. For clients that need to trust it, export only the public certificate from `localhost-tls.pem` using `openssl x509`. The PEM itself contains the private key.
+
+To run Vite alongside the local launcher, set `NODE_EXTRA_CA_CERTS` to the exported public certificate before running `npm run dev`. Match the launcher's `HTTPS_PORT` if you changed it. For a separately running Flask server, set `UNSAID_DEV_API_ORIGIN` to that server’s origin.
+
+The launcher uses protected per-user credential storage and a restricted runtime database role. It refuses unsafe credential permissions. Existing data must be backed up and migrated through the documented local migration tooling before legacy credentials are rotated. Do not delete `.runtime` or a Docker volume to repair an initialization error.
 
 For Docker, Render provisioning, migrations, private moderation, credential rotation and security release checks, follow [Security operations](SECURITY_OPERATIONS.md). Docker startup now requires distinct owner, web and moderator passwords plus a limiter key; schema initialization is an explicit operation and no longer runs in the web process.
 

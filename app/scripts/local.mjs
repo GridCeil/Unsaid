@@ -2,10 +2,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
+import { createPrivateKey, randomBytes, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
-import { copyStoppedCluster, loadCredentials, safeChildEnvironment, secureDirectory, stateDirectory } from './secure-state.mjs';
+import { startLocalHttps } from './local-https.mjs';
+import { copyStoppedCluster, loadCredentials, safeChildEnvironment, secureDirectory, stateDirectory, verifyPrivateFile } from './secure-state.mjs';
 
 // embedded-postgres creates a temporary initdb password file using the process umask.
 process.umask(0o077);
@@ -15,8 +16,10 @@ const python = process.env.PYTHON || (existsSync(join(root, '.venv/bin/python'))
 const inherited = safeChildEnvironment();
 const port = Number(process.env.LOCAL_DB_PORT || 55432);
 const webPort = Number(process.env.PORT || 5000);
+const httpsPort = Number(process.env.HTTPS_PORT || 5443);
 let postgres;
 let server;
+let transport;
 let stopping = false;
 let started = false;
 
@@ -24,6 +27,30 @@ function run(command, args, env = {}, capture = false) {
   const result = spawnSync(command, args, { cwd: root, env: { ...inherited, ...env }, stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit', encoding: 'utf8', windowsHide: true });
   if (result.error || result.status !== 0) throw new Error(`Local command failed: ${args[0] || command}.`);
   return result.stdout?.trim();
+}
+
+function localTlsCredentials(state) {
+  const path = join(state, 'localhost-tls.pem');
+  if (!existsSync(path)) {
+    const pem = run('openssl', [
+      'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-noenc', '-days', '365', '-subj', '/CN=localhost/O=Unsaid Local',
+      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+      '-addext', 'basicConstraints=critical,CA:FALSE',
+      '-addext', 'keyUsage=critical,digitalSignature',
+      '-addext', 'extendedKeyUsage=serverAuth',
+      '-keyout', '-', '-out', '-',
+    ], {}, true);
+    const temporary = join(state, `localhost-tls-${randomBytes(8).toString('hex')}.tmp`);
+    writeFileSync(temporary, pem + '\n', { mode: 0o600, flag: 'wx' });
+    renameSync(temporary, path);
+  }
+  verifyPrivateFile(path);
+  const pem = readFileSync(path);
+  return {
+    cert: new X509Certificate(pem).toString(),
+    key: createPrivateKey(pem).export({ format: 'pem', type: 'pkcs8' }),
+  };
 }
 
 function cluster(directory, password, dbPort) {
@@ -93,7 +120,8 @@ async function migrateExisting(state, credentials) {
 async function stop() {
   if (stopping) return;
   stopping = true;
-  if (server && server.exitCode === null) {
+  await transport?.close();
+  if (server && server.exitCode === null && server.signalCode === null) {
     server.kill();
     await new Promise(resolve => { server.once('exit', resolve); setTimeout(resolve, 5000).unref(); });
   }
@@ -101,8 +129,11 @@ async function stop() {
 }
 
 try {
-  if (![port, webPort].every(value => Number.isInteger(value) && value > 0 && value < 65536)) throw new Error('Ports must be integers between 1 and 65535.');
   const migrate = process.argv.includes('--migrate-existing');
+  const ports = migrate ? [port] : [port, webPort, httpsPort];
+  if (!ports.every(value => Number.isInteger(value) && value > 0 && value < 65536) || new Set(ports).size !== ports.length) {
+    throw new Error('Use distinct ports between 1 and 65535.');
+  }
   if (process.argv.slice(2).some(value => value !== '--migrate-existing')) throw new Error('Usage: npm run local [-- --migrate-existing]');
   const state = stateDirectory(root);
   const credentials = loadCredentials(state);
@@ -122,12 +153,24 @@ try {
     await postgres.start();
     started = true;
     migrateSchema(credentials);
-    server = spawn(python, ['-m', 'waitress', '--host=127.0.0.1', `--port=${webPort}`, '--call', 'backend.server:create_app'], { cwd: root, env: { ...inherited, DATABASE_URL: url('unsaid_web', credentials.web), LIMITER_HASH_KEY: credentials.limiter, APP_ENV: 'local' }, stdio: 'inherit', windowsHide: true });
+    const tls = localTlsCredentials(state);
+    const socketPath = join(state, 'waitress.sock');
+    server = spawn(python, [
+      '-m', 'waitress', `--unix-socket=${socketPath}`, '--url-scheme=https',
+      '--trusted-proxy=localhost', '--trusted-proxy-headers=x-forwarded-for',
+      '--call', 'backend.server:create_app',
+    ], { cwd: root, env: { ...inherited, DATABASE_URL: url('unsaid_web', credentials.web), LIMITER_HASH_KEY: credentials.limiter, APP_ENV: 'local' }, stdio: 'inherit', windowsHide: true });
     server.on('error', async () => { console.error('Local web server failed to start.'); process.exitCode = 1; await stop(); });
-    server.on('exit', async code => { process.exitCode = code || 0; await stop(); });
+    server.on('exit', async code => {
+      if (stopping) return;
+      process.exitCode = code || 1;
+      await stop();
+    });
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
-    console.log(`Unsaid starting at http://localhost:${webPort}. Protected database state: ${state}`);
+    transport = await startLocalHttps({ webPort, httpsPort, socketPath, ...tls });
+    if (stopping) await transport.close();
+    else console.log(`Unsaid starting at https://localhost:${httpsPort}. HTTP port ${webPort} redirects to HTTPS.`);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Local startup failed.');

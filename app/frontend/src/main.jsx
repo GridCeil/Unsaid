@@ -72,8 +72,114 @@ function PostCard({ post }) {
   </article>;
 }
 
+function FeedFooter() {
+  return (
+    <footer className="feed-footer">
+      <span aria-hidden="true">✳</span> Different lives. Familiar feelings.
+      <a href="/terms">Terms of Use</a>
+      <a href="/privacy">Privacy Policy</a>
+    </footer>
+  );
+}
+
+function TermsOfUse() {
+  return (
+    <>
+      <p>These terms apply when you browse, post, or report content on Unsaid.</p>
+
+      <h2>Public posts</h2>
+      <p>
+        Anyone can read and search your posts. Each post shows its text, post number,
+        and time without an author name. Leave out names, contact details, and anything
+        else that could identify you or someone else. You can’t edit or delete your
+        own post after publishing it.
+      </p>
+
+      <h2>What you can share</h2>
+      <p>
+        Share only text you wrote or have permission to post. By publishing it, you
+        give Unsaid permission to store and display that post on the site.
+      </p>
+      <p>
+        Don’t post spam, threats, harassment, private information, or unlawful content.
+        Respect posting limits and use reports in good faith.
+      </p>
+
+      <h2>Reports and moderation</h2>
+      <p>
+        Use Report on a post to flag spam, harassment, or personal information
+        privately. Reports record the post number, the reason you select, and
+        timestamps. Moderators may remove posts that break these rules. Unsaid may
+        temporarily pause posting and reporting.
+      </p>
+
+      <h2>Privacy</h2>
+      <p>
+        Read the <a href="/privacy">Privacy Policy</a> for how Unsaid handles
+        posts, reports, and connection data.
+      </p>
+    </>
+  );
+}
+
+function PrivacyPolicy() {
+  return (
+    <>
+      <p>Unsaid lets you share and read thoughts without an account or profile.</p>
+
+      <h2>Public posts and search</h2>
+      <p>
+        Anyone can read and search the text you post, along with its post number and
+        publication time. Posts have no author field. Leave out names, contact details,
+        and anything else that could identify you or someone else. Search terms appear
+        in the feed’s URL and may remain in your browser history or in access logs.
+      </p>
+
+      <h2>Connection data</h2>
+      <p>
+        Unsaid checks your IP address when you post or submit a report. To limit
+        posting abuse, it saves a coded version of your IP address and the times of
+        posting attempts in a separate record.
+        Posting and maintenance tasks clear records that have been inactive for at
+        least an hour.
+      </p>
+
+      <h2>Reports and moderation</h2>
+      <p>
+        Reports are visible to moderators and contain the post number, selected
+        reason, submission time, and review time if reviewed. Repeated reports for
+        the same post and reason are grouped. The report record contains no reporter identity.
+      </p>
+      <p>
+        You can’t edit or delete your own posts. To flag identifying details, use
+        Report on the post and choose Personal information. When a moderator removes
+        a post, its reports are removed too. A private record keeps the post number,
+        moderator identifier, removal reason, and time. Moderation and maintenance
+        cleanup removes records older than 90 days.
+      </p>
+
+      <h2>Service metrics, logs, and backups</h2>
+      <p>
+        Unsaid uses no cookies or third-party analytics. It groups request counts,
+        response codes, and response times to monitor service health. Database cleanup
+        removes metrics older than a day. The site’s host or your network may keep
+        separate access logs, including IP addresses. Backups may retain removed data
+        until those backups expire.
+      </p>
+      <p>For posting rules, read the <a href="/terms">Terms of Use</a>.</p>
+    </>
+  );
+}
+
+const policyPages = {
+  '/terms': { title: 'Terms of Use', Content: TermsOfUse },
+  '/privacy': { title: 'Privacy Policy', Content: PrivacyPolicy },
+};
+
 function App() {
-  const newsfeed = window.location.pathname === '/feed';
+  const pathname = window.location.pathname;
+  const newsfeed = pathname === '/feed';
+  const policy = policyPages[pathname];
   const [posts, setPosts] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -116,7 +222,13 @@ function App() {
     }
   }
 
-  useEffect(() => { loadPosts(null, searchTerm); }, []);
+  useEffect(() => {
+    if (policy) {
+      document.title = `${policy.title} | Unsaid`;
+      return;
+    }
+    loadPosts(null, searchTerm);
+  }, []);
   useEffect(() => {
     if (!newsfeed) return;
     function syncSearchFromUrl() {
@@ -180,7 +292,10 @@ function App() {
         <button className="text-button privacy-link" onClick={() => setPrivacyOpen(true)}>A note on privacy</button>
       </nav>
     </header>
-    {newsfeed ? <main className="newsfeed-page">
+    {policy ? <main className="policy-page">
+      <h1>{policy.title}</h1>
+      <policy.Content />
+    </main> : newsfeed ? <main className="newsfeed-page">
       <section className="newsfeed-intro">
         <span className="eyebrow"><span className="small-star" aria-hidden="true">✳</span> A SHARED SPACE. NO NAMES.</span>
         <h1>The things<br />we <em>carry.</em></h1>
@@ -202,7 +317,7 @@ function App() {
           {!loading && !feedError && posts.length === 0 && <div className="feed-state empty-state"><span className="empty-symbol" aria-hidden="true">✳</span><h3>{searchTerm ? 'No matching thoughts yet.' : <>Every conversation starts<br />with one thought.</>}</h3><p>{searchTerm ? 'Try another word, or clear your search to browse everything.' : 'This space is yours. Be the first to leave something here.'}</p>{searchTerm ? <button className="outline-button" onClick={() => { setSearchDraft(''); setSearchTerm(''); window.history.pushState({}, '', '/feed'); loadPosts(null, ''); }}>Clear search</button> : <a className="outline-button" href="/#thought">Write the first thought <Arrow /></a>}</div>}
           {cursor && !loading && !feedError && <button className="load-more" onClick={() => loadPosts(cursor, searchTerm)}>A few more thoughts <span aria-hidden="true">↓</span></button>}
         </div>
-        <footer className="feed-footer"><span aria-hidden="true">✳</span> Different lives. Familiar feelings.</footer>
+        <FeedFooter />
       </section>
     </main> : <main className="layout">
       <aside className="intro">
@@ -238,10 +353,20 @@ function App() {
           {!loading && !feedError && posts.length === 0 && <div className="feed-state empty-state"><span className="empty-symbol" aria-hidden="true">✳</span><h3>Every conversation starts<br />with one thought.</h3><p>This space is yours. Be the first to leave something here.</p><button className="outline-button" onClick={startWriting}>Write the first thought <Arrow /></button></div>}
           {cursor && !loading && !feedError && <button className="load-more" onClick={() => loadPosts(cursor)}>A few more thoughts <span aria-hidden="true">↓</span></button>}
         </div>
-        <footer className="feed-footer"><span aria-hidden="true">✳</span> Different lives. Familiar feelings.</footer>
+        <FeedFooter />
       </section>
     </main>}
-    <dialog ref={dialog} onCancel={() => setPrivacyOpen(false)} onClick={event => { if (event.target === dialog.current) setPrivacyOpen(false); }} aria-labelledby="privacy-title"><div className="dialog-content"><button className="dialog-close" aria-label="Close privacy note" onClick={() => setPrivacyOpen(false)}>×</button><span className="eyebrow">A NOTE ON PRIVACY</span><h2 id="privacy-title">Your words.<br />Without your name.</h2><p>Unsaid has no accounts, profiles, or public author identities. Posts contain only your text, a post number, and the time you shared it.</p><p>Everything you post is public. Don’t include names, contact details, or anything that could identify you or someone else. Posts cannot currently be edited or deleted from this app.</p><p>This is not a guarantee of complete anonymity: your hosting provider or network may retain connection logs such as IP addresses.</p><button className="post-button" onClick={() => setPrivacyOpen(false)}>Got it <Arrow /></button></div></dialog>
+    <dialog ref={dialog} onCancel={() => setPrivacyOpen(false)} onClick={event => { if (event.target === dialog.current) setPrivacyOpen(false); }} aria-labelledby="privacy-title">
+      <div className="dialog-content">
+        <button className="dialog-close" aria-label="Close privacy note" onClick={() => setPrivacyOpen(false)}>×</button>
+        <span className="eyebrow">A NOTE ON PRIVACY</span>
+        <h2 id="privacy-title">Your words.<br />Without your name.</h2>
+        <p>Unsaid has no accounts, profiles, or public author identities. Posts contain only your text, a post number, and the time you shared it.</p>
+        <p>Everything you post is public. Leave out names, contact details, and anything else that could identify you or someone else. Only moderators can remove posts.</p>
+        <p>Your hosting provider or network may keep connection logs, including IP addresses. See the <a href="/privacy">Privacy Policy</a> for details.</p>
+        <button className="post-button" onClick={() => setPrivacyOpen(false)}>Got it <Arrow /></button>
+      </div>
+    </dialog>
   </>;
 }
 

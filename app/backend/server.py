@@ -173,6 +173,8 @@ def create_app(database_url=None, *, settings=None):
 
     dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
+    @app.get("/privacy")
+    @app.get("/terms")
     @app.get("/")
     def index():
         return send_from_directory(dist, "index.html")

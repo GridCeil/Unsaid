@@ -19,7 +19,7 @@ export function stateDirectory(project, env = process.env) {
   return secureDirectory(env.UNSAID_STATE_DIR || join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'unsaid', identity));
 }
 
-function verifyPrivateFile(path) {
+export function verifyPrivateFile(path) {
   const info = lstatSync(path);
   if (info.isSymbolicLink() || !info.isFile() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error('Credential file permissions must be owner-only (0600), with no symbolic link.');
 }
