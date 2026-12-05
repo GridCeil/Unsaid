@@ -59,15 +59,16 @@ After installing the Node and Python dependencies, run from the repository
 root:
 
 ```sh
-pullboard test app/tests/integration.test.mjs
+npm run check --prefix app
 ```
 
-Outside Pullboard, run `npm run check` from `app/`.
+This builds React and runs the backend and browser checks against disposable
+test data. No external database service is needed.
 
-The check builds React and runs eight tests against a temporary PostgreSQL
-database, covering persistence, ordering, pagination, validation, Unicode
-limits, anonymous response fields, security headers, database outages, and
-live HTTP delivery of the page, assets, and posting API.
+## Project plan
+
+See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the roadmap and GitHub Actions
+workflow for automatic checks on pushes and pull requests.
 
 ## Project structure
 

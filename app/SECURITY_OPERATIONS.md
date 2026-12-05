@@ -28,7 +28,7 @@ python app/scripts/security_check.py --image unsaid:security
 
 The command runs npm audits including build tools, pinned-runtime and installed-environment Python audits, Bandit, redacted Git-history secret scanning, working-tree secret scanning, final-image vulnerability/secret scanning and a runtime isolation probe. A missing tool, unreachable advisory database, scanner error or finding fails the command. All checks run even if an earlier check fails. `--source-only` explicitly omits container checks and is never evidence of a full release pass. Scanner logs are evidence; do not paste credentials or post contents into them.
 
-Run application tests through `pullboard test app/tests/integration.test.mjs` in this repository. CI environments without Pullboard use `npm run check` from `app`, after installing browser binaries. Browser testing uses Playwright as a development-only dependency for actual script-execution checks; its transitive packages are Playwright and playwright-core. Bandit and pip-audit are separate development scanners. Their transitive dependencies are audited as part of the scanner environment.
+Run application checks with `npm run check` from `app`, after installing browser binaries. Browser testing uses Playwright as a development-only dependency for actual script-execution checks; its transitive packages are Playwright and playwright-core. Bandit and pip-audit are separate development scanners. Their transitive dependencies are audited as part of the scanner environment.
 
 ## Database provisioning and migration
 

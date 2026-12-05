@@ -30,10 +30,10 @@ For Docker, Render provisioning, migrations, private moderation, credential rota
 In this repository, run from its root:
 
 ```sh
-pullboard test app/tests/integration.test.mjs
+npm run check
 ```
 
-The check builds React and starts a disposable real PostgreSQL instance on a free loopback port, then exercises Flask through its HTTP test client. It verifies persistence across application instances, the author-free response/schema, ordering and pagination, invalid content and cursors, Unicode limits, injection payloads as plain text, database outages, response security headers, and a live HTTP smoke check of the built page, JavaScript/CSS assets, health endpoint, and posting flow. The test database is deleted after shutdown. `node app/scripts/check.mjs` is the board gate; outside Pullboard, use `npm run check` from `app`. Set `PYTHON` to a Python executable if it is not discoverable. No external database or Docker is needed for the checks.
+The check builds React and starts a disposable real PostgreSQL instance on a free loopback port, then exercises Flask through its HTTP test client. It verifies persistence across application instances, the author-free response/schema, ordering and pagination, invalid content and cursors, Unicode limits, injection payloads as plain text, database outages, response security headers, and a live HTTP smoke check of the built page, JavaScript/CSS assets, health endpoint, and posting flow. The test database is deleted after shutdown. Set `PYTHON` to a Python executable if it is not discoverable. No external database service or Docker is needed for the checks.
 
 ## Privacy and deployment
 
