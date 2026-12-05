@@ -3,10 +3,13 @@
 Anonymous, account-free space to post, search, and report public thoughts, built
 with **React**, **Flask**, and **PostgreSQL**.
 
-![Unsaid newsfeed showing synthetic sample posts](app/frontend/public/assets/unsaid-screenshot.png)
+**Live demo:** https://unsaid-ktiq.onrender.com (read-only; posting is disabled)
 
-> **Live demo:** The Render service is currently suspended. A public demo link
-> will be added after the service is resumed and deployed.
+> Hosted on Render's free tier with Neon PostgreSQL. The first load after
+> idle time can take up to a minute while the services wake up.
+
+![Unsaid feed](docs/screenshot.png)
+![Unsaid feed on mobile](docs/screenshot-mobile.png)
 
 ## Features
 
@@ -119,6 +122,5 @@ OpenAI not to store the response, while provider abuse-monitoring retention may
 still apply. See the in-app Privacy Policy.
 
 For the deployment settings and release gates, see the
-[application setup guide](app/README.md#privacy-and-deployment). The Render
-service is currently suspended, so this repository does not yet have a working
-public demo.
+[application setup guide](app/README.md#privacy-and-deployment). The live demo
+is read-only; posting is disabled in the hosted environment.
