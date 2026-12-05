@@ -4,6 +4,7 @@ services:
   - type: web
     name: unsaid
     runtime: docker
+    plan: free
     rootDir: app
     dockerfilePath: ./Dockerfile
     dockerContext: .
