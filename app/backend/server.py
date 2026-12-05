@@ -25,6 +25,28 @@ REPORT_REASONS = ("spam", "harassment", "personal_information")
 PAGE_VIEW_ROUTES = {"/": "home", "/feed": "feed", "/terms": "terms", "/privacy": "privacy"}
 
 
+def database_failure_code(error):
+    state = getattr(error, 'sqlstate', None)
+    message = str(error).lower()
+    if 'runtime database role is not restricted' in message:
+        return 'wrong_runtime_role'
+    if state == '28P01' or 'password authentication failed' in message:
+        return 'invalid_credentials'
+    if state == '42501' or 'permission denied' in message:
+        return 'permission_denied'
+    if any(term in message for term in ('could not translate host', 'name resolution', 'getaddrinfo')):
+        return 'dns_failure'
+    if 'timeout' in message or 'timed out' in message:
+        return 'connection_timeout'
+    if any(term in message for term in ('network is unreachable', 'no route to host', 'connection refused', 'connection reset')):
+        return 'network_failure'
+    if 'ssl' in message or 'tls' in message:
+        return 'tls_failure'
+    if state == '28000' or 'no pg_hba.conf entry' in message:
+        return 'connection_rejected'
+    return 'database_error'
+
+
 def create_app(database_url=None, *, settings=None):
     app = Flask(__name__, static_folder=None)
     environment = os.environ.get('APP_ENV', 'production')
@@ -219,7 +241,10 @@ def create_app(database_url=None, *, settings=None):
     @app.errorhandler(psycopg.Error)
     def database_error(error):
         # Connection strings and submitted text must never enter application logs.
-        app.logger.error("Database request failed (%s)", type(error).__name__)
+        app.logger.error(
+            "Database request failed (%s; code=%s)",
+            type(error).__name__, database_failure_code(error),
+        )
         g.database_failed = True
         return jsonify(error="Posts are temporarily unavailable. Please try again."), 503
 
