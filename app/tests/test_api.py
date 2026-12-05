@@ -7,10 +7,12 @@ from werkzeug.serving import make_server
 import sys
 import unittest
 from pathlib import Path
+from click.testing import CliRunner
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import psycopg
 from support import app_for as create_app, prepare_database, reset_database
+from backend.manage import cli
 
 
 class PostApiTests(unittest.TestCase):
@@ -23,6 +25,33 @@ class PostApiTests(unittest.TestCase):
     def setUp(self):
         reset_database(self.admin)
         self.client = self.app.test_client()
+
+    def test_page_views_are_daily_aggregates_without_paths_or_queries(self):
+        headers = {'Accept': 'text/html'}
+        for path, status in (('/', 200), ('/feed?q=private-search', 200), ('/feed', 200),
+                             ('/terms', 200), ('/privacy', 200), ('/missing', 404),
+                             ('/api/posts', 200)):
+            with self.subTest(path=path):
+                with self.client.get(path, headers=headers) as response:
+                    self.assertEqual(response.status_code, status)
+        with psycopg.connect(self.moderator) as database:
+            rows = database.execute(
+                'SELECT page, views FROM unsaid_private.page_views '
+                'WHERE day=CURRENT_DATE ORDER BY page'
+            ).fetchall()
+            columns = database.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema='unsaid_private' AND table_name='page_views' ORDER BY ordinal_position"
+            ).fetchall()
+        self.assertEqual(rows, [
+            ('feed', 2), ('home', 1), ('not_found', 1), ('privacy', 1), ('terms', 1),
+        ])
+        self.assertEqual([column[0] for column in columns], ['day', 'page', 'views'])
+        report = CliRunner().invoke(cli, ['analytics'], env={'MODERATOR_DATABASE_URL': self.moderator})
+        self.assertEqual(report.exit_code, 0, report.output)
+        analytics = json.loads(report.output)
+        self.assertEqual(analytics['total_page_views'], 6)
+        self.assertEqual(analytics['views_by_page']['feed'], 2)
 
     def test_post_persists_across_application_instances_and_has_no_identity(self):
         response = self.client.post("/api/posts", json={"body": "  A little courage today.  "})

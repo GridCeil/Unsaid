@@ -132,6 +132,25 @@ def security_status():
         raise click.exceptions.Exit(2)
 
 
+@cli.command('analytics')
+def analytics():
+    """Show anonymous page views for the last 30 days."""
+    with moderator_connection() as database:
+        daily = database.execute(
+            'SELECT day, page, views FROM unsaid_private.page_views '
+            'WHERE day >= CURRENT_DATE - 29 ORDER BY day DESC, page'
+        ).fetchall()
+    totals = {}
+    for row in daily:
+        totals[row['page']] = totals.get(row['page'], 0) + row['views']
+    click.echo(json.dumps({
+        'window_days': 30,
+        'total_page_views': sum(totals.values()),
+        'views_by_page': totals,
+        'daily_page_views': daily,
+    }, default=str))
+
+
 def main():
     try:
         cli()

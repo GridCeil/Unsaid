@@ -159,7 +159,18 @@ try {
       '-m', 'waitress', `--unix-socket=${socketPath}`, '--url-scheme=https',
       '--trusted-proxy=localhost', '--trusted-proxy-headers=x-forwarded-for',
       '--call', 'backend.server:create_app',
-    ], { cwd: root, env: { ...inherited, DATABASE_URL: url('unsaid_web', credentials.web), LIMITER_HASH_KEY: credentials.limiter, APP_ENV: 'local' }, stdio: 'inherit', windowsHide: true });
+    ], {
+      cwd: root,
+      env: {
+        ...inherited,
+        DATABASE_URL: url('unsaid_web', credentials.web),
+        LIMITER_HASH_KEY: credentials.limiter,
+        APP_ENV: 'local',
+        UNSAID_SITE_ORIGIN: `https://localhost:${httpsPort}`,
+      },
+      stdio: 'inherit',
+      windowsHide: true,
+    });
     server.on('error', async () => { console.error('Local web server failed to start.'); process.exitCode = 1; await stop(); });
     server.on('exit', async code => {
       if (stopping) return;

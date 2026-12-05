@@ -2,7 +2,9 @@
 
 A responsive anonymous text feed built with React, Flask, and PostgreSQL. No accounts or public author identities. Readers can publish thoughts up to 1,000 Unicode characters, browse newest first, load earlier posts, and search the dedicated `/feed` page by keyword.
 
-The API trims leading and trailing whitespace before validating the 1–1,000 Unicode code point limit and storing a post. Whitespace-only posts are rejected; internal spacing and line breaks are preserved. The browser counter counts the current draft, including surrounding whitespace.
+The API trims leading and trailing whitespace before validating the 1–1,000 Unicode code point limit and storing a post. Whitespace-only posts are rejected; internal spacing and line breaks are preserved. The browser counter reflects the trimmed text that will be stored.
+
+Unsaid records daily page-view totals by page for 30 days. It stores no visitor identifiers, IP addresses, or search terms for analytics. Use the private moderator command `python -m backend.manage analytics` to view the totals; there is no public analytics endpoint.
 
 ## Run locally
 
@@ -25,12 +27,14 @@ The launcher uses protected per-user credential storage and a restricted runtime
 
 For Docker, Render provisioning, migrations, private moderation, credential rotation and security release checks, follow [Security operations](SECURITY_OPERATIONS.md). Docker startup now requires distinct owner, web and moderator passwords plus a limiter key; schema initialization is an explicit operation and no longer runs in the web process.
 
+Social preview URLs and `/sitemap.xml` use the local HTTPS origin in local mode and Render’s service URL on Render. The `/robots.txt` file points crawlers to the sitemap. Set `UNSAID_SITE_ORIGIN` to your public HTTPS origin when deploying with a custom domain. [Render environment variables](https://render.com/docs/environment-variables).
+
 ## Checks
 
-In this repository, run from its root:
+From the repository root, run:
 
 ```sh
-npm run check
+npm run check --prefix app
 ```
 
 The check builds React and starts a disposable real PostgreSQL instance on a free loopback port, then exercises Flask through its HTTP test client. It verifies persistence across application instances, the author-free response/schema, ordering and pagination, invalid content and cursors, Unicode limits, injection payloads as plain text, database outages, response security headers, and a live HTTP smoke check of the built page, JavaScript/CSS assets, health endpoint, and posting flow. The test database is deleted after shutdown. Set `PYTHON` to a Python executable if it is not discoverable. No external database service or Docker is needed for the checks.

@@ -4,6 +4,7 @@ import './styles.css';
 import './newsfeed.css';
 
 const MAX_LENGTH = 1000;
+const COOKIE_NOTICE_KEY = 'unsaid-cookie-notice-dismissed';
 
 async function api(path, options) {
   const response = await fetch(path, options);
@@ -12,6 +13,17 @@ async function api(path, options) {
   if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
   return data;
 }
+
+let startupPostsRequest = null;
+if (['/', '/feed'].includes(window.location.pathname)) {
+  const query = new URLSearchParams(window.location.search).get('q');
+  const path = `/api/posts${query ? `?${new URLSearchParams({ q: query })}` : ''}`;
+  startupPostsRequest = { path, promise: api(path) };
+}
+
+const postDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+});
 
 function Arrow() {
   return <span aria-hidden="true">↗</span>;
@@ -48,7 +60,7 @@ function PostCard({ post }) {
     <div className="post-meta">
       <span className={`post-avatar tone-${tone}`} aria-hidden="true">{['✳', '◒', '✺', '◈'][tone]}</span>
       <span>Someone, somewhere</span>
-      <time dateTime={post.created_at} title={postedAt.toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(postedAt)}</time>
+      <time dateTime={post.created_at} title={postedAt.toLocaleString()}>{postDateFormatter.format(postedAt)}</time>
     </div>
     <p className="post-body">{post.body}</p>
     <details className="post-report">
@@ -79,6 +91,48 @@ function FeedFooter() {
       <a href="/terms">Terms of Use</a>
       <a href="/privacy">Privacy Policy</a>
     </footer>
+  );
+}
+
+function NotFound() {
+  return <main className="not-found-page policy-page">
+    <span className="eyebrow">404 · PAGE NOT FOUND</span>
+    <h1>This page has gone <em>quiet.</em></h1>
+    <p>We couldn’t find the page you were looking for.</p>
+    <div className="not-found-actions">
+      <a className="post-button" href="/">Back to Unsaid <Arrow /></a>
+      <a className="outline-button" href="/feed">Browse thoughts <Arrow /></a>
+    </div>
+  </main>;
+}
+
+function CookieNotice() {
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem(COOKIE_NOTICE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  if (dismissed) return null;
+
+  function dismiss() {
+    setDismissed(true);
+    try {
+      window.localStorage.setItem(COOKIE_NOTICE_KEY, 'true');
+    } catch {
+      // Dismissal still works for this page when browser storage is unavailable.
+    }
+  }
+
+  return (
+    <aside className="cookie-notice" aria-label="Cookie notice">
+      <p>Unsaid uses no cookies or third-party analytics. <a href="/privacy">Privacy Policy</a></p>
+      <button className="outline-button" type="button" onClick={dismiss} aria-label="Dismiss cookie notice">
+        Dismiss
+      </button>
+    </aside>
   );
 }
 
@@ -158,13 +212,20 @@ function PrivacyPolicy() {
         cleanup removes records older than 90 days.
       </p>
 
-      <h2>Service metrics, logs, and backups</h2>
+      <h2>Cookies and browser storage</h2>
       <p>
-        Unsaid uses no cookies or third-party analytics. It groups request counts,
-        response codes, and response times to monitor service health. Database cleanup
-        removes metrics older than a day. The site’s host or your network may keep
-        separate access logs, including IP addresses. Backups may retain removed data
-        until those backups expire.
+        Unsaid uses no cookies or third-party analytics. If you dismiss the cookie
+        notice, Unsaid remembers that choice in this browser.
+      </p>
+
+      <h2>Analytics, service metrics, logs, and backups</h2>
+      <p>
+        Unsaid counts daily views of the Home, Feed, Terms, Privacy, and not-found
+        pages for up to 30 days. These totals include no visitor identifiers, IP
+        addresses, or search terms. Unsaid also groups request counts, response codes,
+        and response times to monitor service health; those metrics are removed after
+        a day. The site’s host or your network may keep separate access logs,
+        including IP addresses. Backups may retain removed data until those backups expire.
       </p>
       <p>For posting rules, read the <a href="/terms">Terms of Use</a>.</p>
     </>
@@ -180,6 +241,7 @@ function App() {
   const pathname = window.location.pathname;
   const newsfeed = pathname === '/feed';
   const policy = policyPages[pathname];
+  const notFound = pathname !== '/' && !newsfeed && !policy;
   const [posts, setPosts] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -194,9 +256,10 @@ function App() {
   const [searchDraft, setSearchDraft] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const textarea = useRef(null);
+  const honeypot = useRef(null);
   const dialog = useRef(null);
   const requestId = useRef(0);
-  const length = Array.from(body).length;
+  const length = Array.from(body.trim()).length;
   const sharedPostInFeed = sharedPost && posts.some(post => post.id === sharedPost.id);
   const sharedPostOutsidePage = sharedPost && !sharedPostInFeed && cursor
     && BigInt(sharedPost.id) < BigInt(cursor);
@@ -211,7 +274,12 @@ function App() {
       const params = new URLSearchParams();
       if (before) params.set('before', before);
       if (query) params.set('q', query);
-      const data = await api(`/api/posts${params.size ? `?${params}` : ''}`);
+      const path = `/api/posts${params.size ? `?${params}` : ''}`;
+      const request = startupPostsRequest && !before && path === startupPostsRequest.path
+        ? startupPostsRequest.promise
+        : api(path);
+      if (startupPostsRequest?.path === path) startupPostsRequest = null;
+      const data = await request;
       if (id !== requestId.current) return;
       setPosts(current => before ? [...current, ...data.posts.filter(post => !current.some(existing => existing.id === post.id))] : data.posts);
       setCursor(data.next_cursor);
@@ -223,6 +291,10 @@ function App() {
   }
 
   useEffect(() => {
+    if (notFound) {
+      document.title = 'Page Not Found | Unsaid';
+      return;
+    }
     if (policy) {
       document.title = `${policy.title} | Unsaid`;
       return;
@@ -252,7 +324,7 @@ function App() {
     setPostError('');
     setSharedPost(null);
     try {
-      const post = await api('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) });
+      const post = await api('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, website: honeypot.current?.value || '' }) });
       ++requestId.current;
       setLoading(false);
       setFeedError('');
@@ -292,7 +364,8 @@ function App() {
         <button className="text-button privacy-link" onClick={() => setPrivacyOpen(true)}>A note on privacy</button>
       </nav>
     </header>
-    {policy ? <main className="policy-page">
+    {!policy && !notFound && <CookieNotice />}
+    {notFound ? <NotFound /> : policy ? <main className="policy-page">
       <h1>{policy.title}</h1>
       <policy.Content />
     </main> : newsfeed ? <main className="newsfeed-page">
@@ -331,6 +404,10 @@ function App() {
 
       <section className="feed-column" aria-label="Anonymous community">
         <form className="composer" onSubmit={submit}>
+          <div className="sr-only" aria-hidden="true">
+            <label htmlFor="website">Leave this field empty</label>
+            <input ref={honeypot} id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+          </div>
           <div className="composer-heading"><span className="anonymous-avatar" aria-hidden="true">✳</span><div><strong>You, anonymously</strong><span>A thought, a confession, a small win.</span></div><span className="private-tag"><span aria-hidden="true">◈</span> NO NAME NEEDED</span></div>
           <label className="sr-only" htmlFor="thought">Your anonymous post</label>
           <textarea ref={textarea} id="thought" placeholder="What’s a small thing that stayed with you today?" value={body} onChange={event => { setBody(event.target.value); setSharedPost(null); }} disabled={posting} aria-describedby="post-help post-count" />

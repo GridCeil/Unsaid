@@ -1,10 +1,12 @@
 import os
 import json
 import time
+from html import escape
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
-from flask import Flask, g, jsonify, request, send_from_directory
+from flask import Flask, abort, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from .database import connection
@@ -18,6 +20,7 @@ CREATE TABLE IF NOT EXISTS posts (
 );
 """
 REPORT_REASONS = ("spam", "harassment", "personal_information")
+PAGE_VIEW_ROUTES = {"/": "home", "/feed": "feed", "/terms": "terms", "/privacy": "privacy"}
 
 
 def create_app(database_url=None, *, settings=None):
@@ -25,6 +28,13 @@ def create_app(database_url=None, *, settings=None):
     environment = os.environ.get('APP_ENV', 'production')
     if environment not in ('local', 'production'):
         raise RuntimeError('APP_ENV must be local or production.')
+    site_origin = os.environ.get('UNSAID_SITE_ORIGIN') or os.environ.get('RENDER_EXTERNAL_URL')
+    if site_origin:
+        parsed = urlsplit(site_origin)
+        if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
+                or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
+            raise RuntimeError('Use an HTTPS site origin without credentials, a path, a query, or a fragment.')
+        site_origin = f'https://{parsed.netloc}'
     production = environment == 'production'
     app.config.update(
         DATABASE_URL=database_url or os.environ.get("DATABASE_URL"),
@@ -96,8 +106,11 @@ def create_app(database_url=None, *, settings=None):
         if not app.config['PUBLIC_POSTING_ENABLED']:
             return jsonify(error='Posting is temporarily paused.'), 503, {'Retry-After': '60'}
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or set(data) != {"body"} or not isinstance(data.get("body"), str):
+        if (not isinstance(data, dict) or set(data) not in ({"body"}, {"body", "website"})
+                or not isinstance(data.get("body"), str) or not isinstance(data.get("website", ""), str)):
             return jsonify(error="Send a JSON object with one text field: body."), 400
+        if data.get("website", "").strip():
+            return jsonify(error="Unable to submit this post. Please try again."), 400
         body = data["body"].strip()
         if not body or len(body) > 1000 or "\x00" in body:
             return jsonify(error="Write between 1 and 1,000 characters."), 400
@@ -159,32 +172,98 @@ def create_app(database_url=None, *, settings=None):
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Robots-Tag"] = "noindex"
         if app.config['PRODUCTION']:
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         elapsed = min(600000, max(0, (time.monotonic()-getattr(g, 'started_at', time.monotonic()))*1000))
         app.logger.info(json.dumps({'event': 'request', 'status': response.status_code, 'elapsed_ms': round(elapsed, 2)}))
         if not getattr(g, 'database_failed', False):
+            page = None
+            if request.method == 'GET' and request.accept_mimetypes['text/html']:
+                if response.status_code == 200:
+                    page = PAGE_VIEW_ROUTES.get(request.path)
+                elif (response.status_code == 404 and request.path not in ('/api', '/assets')
+                        and not request.path.startswith(('/api/', '/assets/'))):
+                    page = 'not_found'
             try:
                 with connect() as database:
                     database.execute('SELECT unsaid_private.record_metric(%s,%s)', (response.status_code, elapsed))
+                    if page:
+                        database.execute('SELECT unsaid_private.record_page_view(%s)', (page,))
             except psycopg.Error:
                 app.logger.warning('Aggregate metrics unavailable')
         return response
 
     dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
+    def page():
+        if not site_origin:
+            return send_from_directory(dist, "index.html")
+        try:
+            html = (dist / "index.html").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            abort(404)
+        origin = escape(site_origin)
+        tags = f"""<meta property="og:url" content="{origin}{escape(request.path)}" />
+    <meta property="og:image" content="{origin}/assets/unsaid-social-preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1734" />
+    <meta property="og:image:height" content="907" />
+    <meta property="og:image:alt" content="Unsaid. Share thoughts without a name. A folded paper note on a cream background." />"""
+        response = app.response_class(html.replace("<!-- social-preview -->", tags, 1), mimetype="text/html")
+        response.cache_control.no_cache = True
+        response.add_etag()
+        return response.make_conditional(request)
+
     @app.get("/privacy")
     @app.get("/terms")
     @app.get("/")
     def index():
-        return send_from_directory(dist, "index.html")
+        return page()
 
     @app.get("/feed")
     def newsfeed():
-        return send_from_directory(dist, "index.html")
+        return page()
+
+    @app.get("/sitemap.xml")
+    def sitemap():
+        if not site_origin:
+            abort(404)
+        urls = "\n".join(
+            f"  <url><loc>{escape(site_origin + path)}</loc></url>"
+            for path in ("/", "/feed", "/terms", "/privacy")
+        )
+        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{urls}
+</urlset>
+"""
+        return app.response_class(xml, mimetype="application/xml")
+
+    @app.get("/robots.txt")
+    def robots():
+        contents = "User-agent: *\nAllow: /\n"
+        if site_origin:
+            contents += f"\nSitemap: {site_origin}/sitemap.xml\n"
+        return app.response_class(contents, mimetype="text/plain")
 
     @app.get("/assets/<path:filename>")
     def assets(filename):
         return send_from_directory(dist / "assets", filename)
+
+    @app.get("/<path:unknown_path>")
+    def not_found(unknown_path):
+        if request.path.startswith("/api/"):
+            parts = request.path.split("/")
+            if (len(parts) == 5 and parts[1:3] == ["api", "posts"]
+                    and parts[3].isascii() and parts[3].isdigit() and parts[4] == "reports"):
+                abort(405)
+            abort(404)
+        if request.path in ("/api", "/assets") or request.path.startswith("/assets/"):
+            abort(404)
+        response = page()
+        response.status_code = 404
+        response.headers["X-Robots-Tag"] = "noindex"
+        return response
 
     return app

@@ -79,11 +79,14 @@ Use a private terminal with only `MODERATOR_DATABASE_URL` set to the moderator c
 ```sh
 python -m backend.manage list-posts
 python -m backend.manage list-reports --limit 20
+python -m backend.manage analytics
 python -m backend.manage dismiss-report POST_ID REASON
 python -m backend.manage delete-post POST_ID --reason 'Reason for removal' --operator 'Operator name'
 python -m backend.manage security-status
 python -m backend.manage prune-security
 ```
+
+`analytics` reports daily page-view totals for the last 30 days using page categories only. It does not expose full URLs, search terms, or visitor-level data, and no public analytics endpoint exists.
 
 Run the migration above before starting the new app against an existing database. Reports contain the post ID, a fixed reason, and timestamps. The queue groups repeated reports for the same post and reason without saving who reported them. Use the reason returned by `list-reports` to dismiss a report and keep the post, or use `delete-post` to remove the post and its reports.
 

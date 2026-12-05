@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS unsaid_private.metrics (
     max_ms DOUBLE PRECISION NOT NULL,
     PRIMARY KEY(minute, status)
 );
+CREATE TABLE IF NOT EXISTS unsaid_private.page_views (
+    day DATE NOT NULL,
+    page TEXT NOT NULL CHECK (page IN ('home', 'feed', 'terms', 'privacy', 'not_found')),
+    views BIGINT NOT NULL CHECK (views > 0),
+    PRIMARY KEY(day, page)
+);
 
 CREATE OR REPLACE FUNCTION unsaid_private.submit_post(p_hash TEXT, p_body TEXT)
 RETURNS TABLE(status INTEGER, retry_after INTEGER, id BIGINT, body TEXT, created_at TIMESTAMPTZ)
@@ -145,6 +151,17 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION unsaid_private.record_page_view(p_page TEXT)
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, unsaid_private, pg_temp
+AS $$
+BEGIN
+    IF p_page NOT IN ('home', 'feed', 'terms', 'privacy', 'not_found') THEN RETURN; END IF;
+    INSERT INTO unsaid_private.page_views VALUES(CURRENT_DATE, p_page, 1)
+    ON CONFLICT(day, page) DO UPDATE SET views=page_views.views+1;
+    DELETE FROM unsaid_private.page_views WHERE day < CURRENT_DATE - 29;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION unsaid_private.prune_security()
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, unsaid_private, pg_temp
 AS $$
@@ -153,6 +170,7 @@ BEGIN
     DELETE FROM unsaid_private.clients WHERE touched_at <= clock_timestamp()-INTERVAL '1 hour';
     DELETE FROM unsaid_private.moderation WHERE created_at < clock_timestamp()-INTERVAL '90 days';
     DELETE FROM unsaid_private.metrics WHERE minute < clock_timestamp()-INTERVAL '1 day';
+    DELETE FROM unsaid_private.page_views WHERE day < CURRENT_DATE - 29;
 END;
 $$;
 
@@ -162,8 +180,8 @@ REVOKE ALL ON public.posts FROM PUBLIC, unsaid_web, unsaid_moderator;
 REVOKE ALL ON SEQUENCE public.posts_id_seq FROM PUBLIC, unsaid_web, unsaid_moderator;
 GRANT USAGE ON SCHEMA public, unsaid_private TO unsaid_web, unsaid_moderator;
 GRANT SELECT ON public.posts TO unsaid_web, unsaid_moderator;
-GRANT EXECUTE ON FUNCTION unsaid_private.submit_post(TEXT,TEXT), unsaid_private.record_metric(INTEGER,DOUBLE PRECISION) TO unsaid_web;
+GRANT EXECUTE ON FUNCTION unsaid_private.submit_post(TEXT,TEXT), unsaid_private.record_metric(INTEGER,DOUBLE PRECISION), unsaid_private.record_page_view(TEXT) TO unsaid_web;
 GRANT EXECUTE ON FUNCTION unsaid_private.submit_report(BIGINT,TEXT) TO unsaid_web;
 GRANT EXECUTE ON FUNCTION unsaid_private.remove_post(BIGINT,TEXT,TEXT), unsaid_private.prune_security() TO unsaid_moderator;
-GRANT SELECT ON unsaid_private.capacity, unsaid_private.metrics, unsaid_private.moderation, unsaid_private.reports TO unsaid_moderator;
+GRANT SELECT ON unsaid_private.capacity, unsaid_private.metrics, unsaid_private.moderation, unsaid_private.reports, unsaid_private.page_views TO unsaid_moderator;
 GRANT UPDATE (reviewed_at) ON unsaid_private.reports TO unsaid_moderator;
