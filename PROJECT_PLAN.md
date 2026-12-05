@@ -5,12 +5,14 @@
 - Responsive anonymous text posting with a React frontend, Flask API, and PostgreSQL.
 - Shared abuse limits, post reports, private moderation, and deployment security controls.
 - Privacy, terms, cookie notice, metadata, sitemap, robots rules, and a custom not-found page.
+- GitHub Actions checks, the project workflow notes, and a synthetic-data screenshot.
+- Optional AI summary with server-side provider credentials, request limits, and disclosure.
 
 ## Next
 
-- Document the build workflow, checks, and a real AI-assisted mistake that was caught and corrected; add a synthetic-data screenshot and repository topics.
-- Run the automated checks in GitHub Actions on pushes and pull requests.
-- Add an optional, on-demand summary of up to ten recent public posts. Keep the provider key on the server, bound input/output and request volume, disclose provider processing, and test provider success/failure without a real key.
+- Add a real deployment link after the Render service is resumed and deployed.
+- Set the GitHub repository description and topics after repository settings access is available.
+- Add an OpenAI API key in the hosting environment to enable the optional summary.
 
 ## Later
 

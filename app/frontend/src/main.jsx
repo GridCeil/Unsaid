@@ -167,6 +167,13 @@ function TermsOfUse() {
         temporarily pause posting and reporting.
       </p>
 
+      <h2>AI summaries</h2>
+      <p>
+        If the optional summary feature is enabled, requesting a summary sends up
+        to ten recent public posts to OpenAI. See the <a href="/privacy">Privacy
+        Policy</a> before using it.
+      </p>
+
       <h2>Privacy</h2>
       <p>
         Read the <a href="/privacy">Privacy Policy</a> for how Unsaid handles
@@ -191,11 +198,11 @@ function PrivacyPolicy() {
 
       <h2>Connection data</h2>
       <p>
-        Unsaid checks your IP address when you post or submit a report. To limit
-        posting abuse, it saves a coded version of your IP address and the times of
-        posting attempts in a separate record.
-        Posting and maintenance tasks clear records that have been inactive for at
-        least an hour.
+        Unsaid checks your IP address when you post, submit a report, or request an
+        AI summary. To limit abuse, it saves a coded version of your IP address and
+        the times of posting attempts in a separate record. Posting records expire
+        after an hour. The separate summary limit record is used for five minutes,
+        then cleared by the next summary request or a maintenance task.
       </p>
 
       <h2>Reports and moderation</h2>
@@ -210,6 +217,17 @@ function PrivacyPolicy() {
         a post, its reports are removed too. A private record keeps the post number,
         moderator identifier, removal reason, and time. Moderation and maintenance
         cleanup removes records older than 90 days.
+      </p>
+
+      <h2>Optional AI summaries</h2>
+      <p>
+        If enabled, you can request a summary of up to ten of the newest public
+        posts. Unsaid sends those post texts to OpenAI’s API; your browser IP is
+        not included in the prompt, though OpenAI receives the request from Unsaid’s
+        server. OpenAI generally retains API content in abuse monitoring logs for
+        up to 30 days, with longer retention possible for legal or safety reasons.
+        The app requests that the response not be stored; the summary is not stored
+        by Unsaid. You can browse without using it. See <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">OpenAI’s API data controls</a>.
       </p>
 
       <h2>Cookies and browser storage</h2>
@@ -246,6 +264,10 @@ function App() {
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
+  const [summaryEnabled, setSummaryEnabled] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryText, setSummaryText] = useState('');
+  const [summaryError, setSummaryError] = useState('');
   const [retryBefore, setRetryBefore] = useState(null);
   const [retryQuery, setRetryQuery] = useState('');
   const [body, setBody] = useState('');
@@ -302,6 +324,9 @@ function App() {
     loadPosts(null, searchTerm);
   }, []);
   useEffect(() => {
+    if (newsfeed) api('/api/summary').then(data => setSummaryEnabled(data.enabled)).catch(() => {});
+  }, [newsfeed]);
+  useEffect(() => {
     if (!newsfeed) return;
     function syncSearchFromUrl() {
       const query = new URLSearchParams(window.location.search).get('q') || '';
@@ -355,6 +380,21 @@ function App() {
     loadPosts(null, query);
   }
 
+  async function summarizePosts() {
+    if (summaryLoading) return;
+    setSummaryLoading(true);
+    setSummaryError('');
+    setSummaryText('');
+    try {
+      const result = await api('/api/summary', { method: 'POST' });
+      setSummaryText(result.summary);
+    } catch (error) {
+      setSummaryError(error.message);
+    } finally {
+      setSummaryLoading(false);
+    }
+  }
+
   return <>
     <header className="header">
       <a className="wordmark" href="/" aria-label="Unsaid home"><span className="brand-mark" aria-hidden="true">u.</span>unsaid</a>
@@ -381,6 +421,17 @@ function App() {
         </form>
         <p className="search-hint">Search public thoughts by keyword. Results stay anonymous.</p>
       </section>
+      {summaryEnabled && <section className="ai-summary" aria-labelledby="summary-title">
+        <div>
+          <h2 id="summary-title">A little perspective</h2>
+          <p>On request, up to ten recent public posts are sent to OpenAI to make a short theme summary. OpenAI generally retains API content for up to 30 days, with limited legal or safety exceptions. <a href="/privacy">Privacy details</a></p>
+        </div>
+        <button className="outline-button" onClick={summarizePosts} disabled={summaryLoading}>
+          {summaryLoading ? 'Finding themes…' : 'Summarize recent thoughts'} <Arrow />
+        </button>
+        {summaryText && <p className="ai-summary-result" role="status">{summaryText}</p>}
+        {summaryError && <p className="error-message" role="alert">{summaryError}</p>}
+      </section>}
       <section className="newsfeed-results" aria-label="Community newsfeed">
         <div className="feed-heading"><h2>{searchTerm ? `Thoughts about “${searchTerm}”` : 'Latest thoughts'} <span aria-hidden="true">↘</span></h2><button className="refresh-button" onClick={() => loadPosts(null, searchTerm)} disabled={loading}>Newest first <span aria-hidden="true">↻</span></button></div>
         <div className="feed" aria-busy={loading}>

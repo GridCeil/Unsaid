@@ -18,8 +18,13 @@ def migrate_database(url, web_password=None, moderator_password=None):
         database.execute('SET LOCAL statement_timeout = 30000')
         database.execute('SELECT pg_advisory_xact_lock(70543821)')
         for role, password in (('unsaid_web', web_password), ('unsaid_moderator', moderator_password)):
-            existing = database.execute('SELECT oid FROM pg_roles WHERE rolname=%s', (role,)).fetchone()
+            existing = database.execute(
+                'SELECT oid, rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolreplication, rolbypassrls '
+                'FROM pg_roles WHERE rolname=%s', (role,),
+            ).fetchone()
             if existing:
+                if any(existing[key] for key in ('rolsuper', 'rolcreatedb', 'rolcreaterole', 'rolinherit', 'rolreplication', 'rolbypassrls')):
+                    raise ValueError('Application roles must have restricted role attributes')
                 if database.execute('SELECT 1 FROM pg_auth_members WHERE member=%s LIMIT 1', (existing['oid'],)).fetchone():
                     raise ValueError('Application roles must not have inherited role memberships')
                 if database.execute('SELECT 1 FROM pg_class WHERE relowner=%s LIMIT 1', (existing['oid'],)).fetchone():
@@ -27,8 +32,10 @@ def migrate_database(url, web_password=None, moderator_password=None):
             else:
                 if not password or len(password) < 32:
                     raise ValueError('New database roles require passwords of at least 32 characters')
-                database.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(sql.Identifier(role), sql.Literal(password)))
-            database.execute(sql.SQL('ALTER ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role)))
+                database.execute(sql.SQL(
+                    'CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE '
+                    'NOINHERIT NOREPLICATION NOBYPASSRLS'
+                ).format(sql.Identifier(role), sql.Literal(password)))
             database.execute(sql.SQL('ALTER ROLE {} SET statement_timeout = 3000').format(sql.Identifier(role)))
             database.execute(sql.SQL('ALTER ROLE {} SET lock_timeout = 1000').format(sql.Identifier(role)))
         database.execute('REVOKE CREATE ON SCHEMA public FROM PUBLIC, unsaid_web, unsaid_moderator')

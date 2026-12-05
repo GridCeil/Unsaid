@@ -29,6 +29,12 @@ For Docker, Render provisioning, migrations, private moderation, credential rota
 
 Social preview URLs and `/sitemap.xml` use the local HTTPS origin in local mode and Render’s service URL on Render. The `/robots.txt` file points crawlers to the sitemap. Set `UNSAID_SITE_ORIGIN` to your public HTTPS origin when deploying with a custom domain. [Render environment variables](https://render.com/docs/environment-variables).
 
+For Render, select [`render.yaml`](render.yaml) as the Blueprint path. Set
+`DATABASE_URL` to the `unsaid_web` Neon connection string and provide the
+generated `LIMITER_HASH_KEY`. `OPENAI_API_KEY` is optional and stays server-side;
+adding it enables the on-demand summary. Public posting remains paused until
+trusted proxy settings have been verified.
+
 ## Checks
 
 From the repository root, run:

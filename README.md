@@ -1,15 +1,40 @@
 # Unsaid
 
-A responsive anonymous posting app built with **React**, **Flask**, and
-**PostgreSQL**. Share a thought without an account and browse the newest posts.
+Anonymous, account-free space to post, search, and report public thoughts, built
+with **React**, **Flask**, and **PostgreSQL**.
+
+![Unsaid newsfeed showing synthetic sample posts](app/frontend/public/assets/unsaid-screenshot.png)
+
+> **Live demo:** The Render service is currently suspended. A public demo link
+> will be added after the service is resumed and deployed.
 
 ## Features
 
 - Publish text posts of up to 1,000 Unicode characters.
 - Browse newest posts first and load older posts.
 - No accounts, profiles, or public author identities.
+- On-demand AI summary of up to ten recent posts (when an API key is configured).
+- Private post reports, shared rate limits, and moderator-only removal tools.
 - Input validation, loading indicators, and recoverable error states.
 - Responsive layout and an accessible privacy dialog.
+
+## How I built this
+
+- **Tools:** Codex for coding and review; React and Vite for the interface; Flask
+  and Psycopg for the API; PostgreSQL for posts and private safety data; Docker
+  Compose for local setup; Neon for the hosted database; Playwright and GitHub
+  Actions for browser checks and continuous integration.
+- **Spec:** I kept the scope in [`PROJECT_PLAN.md`](PROJECT_PLAN.md) as shipped,
+  next, and later work. The key constraints were anonymous public posts, private
+  reports, bounded abuse controls, and no visitor identifiers in product analytics.
+- **Output checks:** `npm run check --prefix app` builds the interface, runs the
+  API/security checks against disposable PostgreSQL, and exercises the site in
+  Chromium. GitHub Actions runs that command for pushes and pull requests.
+- **AI mistake caught:** The first database migration tried to harden newly
+  created roles with `ALTER ROLE`. Neon allowed creating restricted child roles
+  but rejected altering their attributes. I reproduced the failure with a
+  rollback-only database probe, moved the restrictions into `CREATE ROLE`, and
+  reran the migration check successfully.
 
 ## Quick start with Docker
 
@@ -88,5 +113,12 @@ The database stores only post ID, text, and timestamp. This does not guarantee
 network anonymity: hosts and networks may retain connection logs. Avoid
 posting identifying details.
 
-Public hosting is not configured. See the [deployment notes](app/README.md#privacy-and-deployment)
-before exposing the app publicly.
+The optional AI summary sends up to ten recent public post texts to OpenAI only
+when someone requests a summary. The API key stays on the server; the app asks
+OpenAI not to store the response, while provider abuse-monitoring retention may
+still apply. See the in-app Privacy Policy.
+
+For the deployment settings and release gates, see the
+[application setup guide](app/README.md#privacy-and-deployment). The Render
+service is currently suspended, so this repository does not yet have a working
+public demo.

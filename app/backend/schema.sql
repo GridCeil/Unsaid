@@ -53,6 +53,35 @@ CREATE TABLE IF NOT EXISTS unsaid_private.page_views (
     views BIGINT NOT NULL CHECK (views > 0),
     PRIMARY KEY(day, page)
 );
+CREATE TABLE IF NOT EXISTS unsaid_private.summary_clients (
+    client_hash TEXT PRIMARY KEY CHECK (client_hash ~ '^[a-f0-9]{64}$'),
+    requested_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS unsaid_private.summary_budget (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    requests TIMESTAMPTZ[] NOT NULL DEFAULT '{}'
+);
+INSERT INTO unsaid_private.summary_budget(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING;
+
+CREATE OR REPLACE FUNCTION unsaid_private.allow_summary(p_hash TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, unsaid_private, pg_temp
+AS $$
+DECLARE
+    now_at TIMESTAMPTZ := clock_timestamp();
+    recent TIMESTAMPTZ[];
+BEGIN
+    IF p_hash IS NULL OR p_hash !~ '^[a-f0-9]{64}$' THEN RETURN FALSE; END IF;
+    SELECT ARRAY(SELECT t FROM unnest(requests) t WHERE t > now_at - INTERVAL '1 hour' ORDER BY t)
+    INTO recent FROM unsaid_private.summary_budget WHERE singleton FOR UPDATE;
+    IF cardinality(recent) >= 30 THEN RETURN FALSE; END IF;
+    DELETE FROM unsaid_private.summary_clients WHERE requested_at <= now_at - INTERVAL '5 minutes';
+    INSERT INTO unsaid_private.summary_clients(client_hash, requested_at) VALUES(p_hash, now_at)
+    ON CONFLICT(client_hash) DO NOTHING;
+    IF NOT FOUND THEN RETURN FALSE; END IF;
+    UPDATE unsaid_private.summary_budget SET requests=array_append(recent, now_at) WHERE singleton;
+    RETURN TRUE;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION unsaid_private.submit_post(p_hash TEXT, p_body TEXT)
 RETURNS TABLE(status INTEGER, retry_after INTEGER, id BIGINT, body TEXT, created_at TIMESTAMPTZ)
@@ -168,6 +197,10 @@ AS $$
 BEGIN
     PERFORM 1 FROM unsaid_private.capacity WHERE singleton FOR UPDATE;
     DELETE FROM unsaid_private.clients WHERE touched_at <= clock_timestamp()-INTERVAL '1 hour';
+    DELETE FROM unsaid_private.summary_clients WHERE requested_at <= clock_timestamp()-INTERVAL '5 minutes';
+    UPDATE unsaid_private.summary_budget SET requests=ARRAY(
+        SELECT t FROM unnest(requests) t WHERE t > clock_timestamp()-INTERVAL '1 hour' ORDER BY t
+    ) WHERE singleton;
     DELETE FROM unsaid_private.moderation WHERE created_at < clock_timestamp()-INTERVAL '90 days';
     DELETE FROM unsaid_private.metrics WHERE minute < clock_timestamp()-INTERVAL '1 day';
     DELETE FROM unsaid_private.page_views WHERE day < CURRENT_DATE - 29;
@@ -176,6 +209,7 @@ $$;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA unsaid_private FROM PUBLIC, unsaid_web, unsaid_moderator;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA unsaid_private FROM PUBLIC, unsaid_web, unsaid_moderator;
+GRANT EXECUTE ON FUNCTION unsaid_private.allow_summary(TEXT) TO unsaid_web;
 REVOKE ALL ON public.posts FROM PUBLIC, unsaid_web, unsaid_moderator;
 REVOKE ALL ON SEQUENCE public.posts_id_seq FROM PUBLIC, unsaid_web, unsaid_moderator;
 GRANT USAGE ON SCHEMA public, unsaid_private TO unsaid_web, unsaid_moderator;

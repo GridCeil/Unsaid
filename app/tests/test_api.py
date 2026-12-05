@@ -2,12 +2,14 @@ import os
 import json
 import re
 import threading
+from io import BytesIO
 from urllib.request import Request, urlopen
 from werkzeug.serving import make_server
 import sys
 import unittest
 from pathlib import Path
 from click.testing import CliRunner
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import psycopg
@@ -64,6 +66,52 @@ class PostApiTests(unittest.TestCase):
         with psycopg.connect(self.url) as connection:
             columns = connection.execute("SELECT column_name FROM information_schema.columns WHERE table_name = 'posts'").fetchall()
         self.assertEqual({column[0] for column in columns}, {"id", "body", "created_at"})
+
+    def test_ai_summary_is_optional_bounded_private_and_rate_limited(self):
+        self.assertFalse(self.client.get('/api/summary').json['enabled'])
+        self.assertEqual(self.client.post('/api/summary').status_code, 503)
+        for number in range(12):
+            result = self.client.post(
+                '/api/posts', json={'body': f'Synthetic thought {number}'},
+                environ_overrides={'REMOTE_ADDR': f'192.0.2.{number + 1}'},
+            )
+            self.assertEqual(result.status_code, 201)
+
+        ai_client = create_app(self.url, OPENAI_API_KEY='test-secret').test_client()
+        self.assertTrue(ai_client.get('/api/summary').json['enabled'])
+        captured = {}
+
+        def fake_provider(request, timeout):
+            captured['authorization'] = request.get_header('Authorization')
+            captured['payload'] = json.loads(request.data)
+            captured['timeout'] = timeout
+            return BytesIO(json.dumps({'output': [{'type': 'message', 'content': [
+                {'type': 'output_text', 'text': 'People are sharing small acts of courage.'},
+            ]}]}).encode())
+
+        with patch('backend.server.urlopen', side_effect=fake_provider) as provider:
+            response = ai_client.post('/api/summary', environ_overrides={'REMOTE_ADDR': '198.51.100.10'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json['summary'], 'People are sharing small acts of courage.')
+            blocked = ai_client.post('/api/summary', environ_overrides={'REMOTE_ADDR': '198.51.100.10'})
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(provider.call_count, 1)
+        self.assertEqual(captured['authorization'], 'Bearer test-secret')
+        self.assertEqual(captured['timeout'], 15)
+        self.assertFalse(captured['payload']['store'])
+        self.assertEqual(captured['payload']['model'], 'gpt-5.4-mini')
+        posts = captured['payload']['input'][1]['content'][0]['text']
+        self.assertEqual(posts.count('Synthetic thought '), 10)
+        self.assertNotIn('198.51.100.10', json.dumps(captured['payload']))
+
+    def test_ai_summary_provider_failure_is_redacted_and_limited(self):
+        from urllib.error import URLError
+        self.client.post('/api/posts', json={'body': 'A synthetic public post.'})
+        ai_client = create_app(self.url, OPENAI_API_KEY='test-secret').test_client()
+        with patch('backend.server.urlopen', side_effect=URLError('provider unavailable')):
+            response = ai_client.post('/api/summary', environ_overrides={'REMOTE_ADDR': '198.51.100.11'})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('test-secret', response.get_data(as_text=True))
 
     def test_newest_first_pagination_has_no_gaps_or_duplicates(self):
         ids = []

@@ -222,6 +222,19 @@ class SecurityTests(unittest.TestCase):
         self.assertIn('error_rate_warning', payload['alerts'])
         self.assertNotIn('192.0.2.1', result.output)
 
+    def test_ai_summary_global_budget_is_shared_and_private(self):
+        with psycopg.connect(self.web) as database:
+            for number in range(30):
+                client_hash = hashlib.sha256(f'synthetic-client-{number}'.encode()).hexdigest()
+                self.assertTrue(database.execute(
+                    'SELECT unsaid_private.allow_summary(%s)', (client_hash,)
+                ).fetchone()[0])
+            self.assertFalse(database.execute(
+                "SELECT unsaid_private.allow_summary(repeat('a', 64))"
+            ).fetchone()[0])
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                database.execute('SELECT * FROM unsaid_private.summary_budget')
+
 
 if __name__ == '__main__':
     unittest.main()
