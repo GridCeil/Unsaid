@@ -218,7 +218,8 @@ def create_app(database_url=None, *, settings=None):
             method='POST',
         )
         try:
-            with urlopen(provider_request, timeout=15) as response:
+            # The URL is a fixed HTTPS provider endpoint, never user supplied.
+            with urlopen(provider_request, timeout=15) as response:  # nosec B310
                 result = json.loads(response.read())
             summary = '\n'.join(
                 part['text']
