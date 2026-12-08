@@ -68,7 +68,7 @@ This read-only command checks HTTPS/header behavior only and always reports prox
 
 Render provisions TLS and redirects public HTTP requests at its edge. Its load balancer forwards requests to Waitress over HTTP. [Render web services documentation](https://render.com/docs/web-services#connecting-from-the-public-internet).
 
-Flask caps request parsing at 8 KiB. The current Waitress launcher keeps its default 1 GiB body limit before handing requests to Flask. Before enabling public posting, set an 8 KiB request-body limit in Waitress (`--max-request-body-size=8192`) or at the reverse proxy. If the proxy enforces the limit, restrict direct access to Waitress. Verify oversized requests are rejected at each public ingress.
+Flask and the Waitress launcher both cap request bodies at 8 KiB. Verify oversized requests are rejected at each public ingress as part of release checks.
 
 Configure `TRUSTED_PROXY_CIDRS` and `TRUSTED_PROXY_HOPS` only after verifying the actual deployment path. Do not use wildcard CIDRs or assume a fixed hop count from a blog post. From two independent clients, confirm effective client identity is distinct; prepend forged `X-Forwarded-For` values and verify they do not change the identity or reset rate limits. Test the direct origin and every alternate ingress, including a custom domain. Do not expose raw addresses in application logs while testing. If the provider cannot supply a trustworthy chain, keep posting disabled and use a verified trusted ingress. Enable `PUBLIC_POSTING_ENABLED=true` only after these checks and the release gates are recorded.
 

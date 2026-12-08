@@ -165,16 +165,112 @@
     "ast_hash": "a75cec29606196edec44b8d20151a748",
     "semantic_hash": "a75cec29606196edec44b8d20151a748"
   },
-  "app/package-lock.json": {
-    "mtime": 1796381853.8933434,
-    "seen": 1796689272.9945776,
-    "ast_hash": "19f9ec502caf58641e0164a6d1d61b73",
-    "semantic_hash": "19f9ec502caf58641e0164a6d1d61b73"
-  },
   "app/backend/schema.sql": {
     "mtime": 1796449321.45348,
     "seen": 1796689504.8161907,
     "ast_hash": "ea3434c60c9d21aa97368f112665520c",
     "semantic_hash": "ea3434c60c9d21aa97368f112665520c"
+  },
+  "AGENTS.md": {
+    "mtime": 1796690359.3413408,
+    "seen": 1796691048.8313332,
+    "ast_hash": "80f18e8eb2a9d9a66802a6af9220308b",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1794564551.3014996,
+    "seen": 1796691048.8313375,
+    "ast_hash": "5c27369b226fcf2be8a6cfe52224e767",
+    "semantic_hash": ""
+  },
+  "PROJECT_PLAN.md": {
+    "mtime": 1796450845.2339256,
+    "seen": 1796691048.8313403,
+    "ast_hash": "94148b980195a89c493897c2ef7ad8cd",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1796463314.1237648,
+    "seen": 1796691048.831343,
+    "ast_hash": "6dc3aab2db0bdd8431899d81e039718f",
+    "semantic_hash": ""
+  },
+  "SECURITY_REVIEW.md": {
+    "mtime": 1796437640.7435613,
+    "seen": 1796691048.8313448,
+    "ast_hash": "ace1476d2311907a7c945e30c17d5d48",
+    "semantic_hash": ""
+  },
+  "app/README.md": {
+    "mtime": 1796449360.743103,
+    "seen": 1796691048.8313472,
+    "ast_hash": "d3a6cba3152750e82e51628e586c78a7",
+    "semantic_hash": ""
+  },
+  "app/SECURITY_OPERATIONS.md": {
+    "mtime": 1796691030.9707263,
+    "seen": 1796691048.8313498,
+    "ast_hash": "40e7e0620ef02f02cb35e3fa5fe9c037",
+    "semantic_hash": ""
+  },
+  "app/SECURITY_REVIEW.md": {
+    "mtime": 1796437607.7771666,
+    "seen": 1796691048.831352,
+    "ast_hash": "9560bae74068bc95bdca6df2895a1472",
+    "semantic_hash": ""
+  },
+  "app/backend/requirements.txt": {
+    "mtime": 1796381707.1025875,
+    "seen": 1796691048.8313549,
+    "ast_hash": "83f8a3193adf8685e014259bfeff5506",
+    "semantic_hash": ""
+  },
+  "app/frontend/index.html": {
+    "mtime": 1796438720.3361871,
+    "seen": 1796691048.8313575,
+    "ast_hash": "d73d58a5ad2f53ed4d588f3b42958bdc",
+    "semantic_hash": ""
+  },
+  "app/requirements-security.txt": {
+    "mtime": 1796381707.4883022,
+    "seen": 1796691048.83136,
+    "ast_hash": "f895d6c1f5166612f995597864646c6e",
+    "semantic_hash": ""
+  },
+  "app/frontend/public/assets/unsaid-favicon.png": {
+    "mtime": 1796384520.0,
+    "seen": 1796691048.8313625,
+    "ast_hash": "3a96dbfd65fa29c89aa1ed050e1494c6",
+    "semantic_hash": ""
+  },
+  "app/frontend/public/assets/unsaid-screenshot.png": {
+    "mtime": 1796450751.0370207,
+    "seen": 1796691048.8313649,
+    "ast_hash": "5de8ee8cf04e68f03fa078bdcd7f201c",
+    "semantic_hash": ""
+  },
+  "app/frontend/public/assets/unsaid-social-preview.jpg": {
+    "mtime": 1796384990.0,
+    "seen": 1796691048.8313677,
+    "ast_hash": "0181c4501476cc6f5b83e890e88d7f30",
+    "semantic_hash": ""
+  },
+  "docs/screenshot-mobile.png": {
+    "mtime": 1796463265.693657,
+    "seen": 1796691048.8313699,
+    "ast_hash": "da9daab7611dd3347f9c9c92a27d0c40",
+    "semantic_hash": ""
+  },
+  "docs/screenshot.png": {
+    "mtime": 1796463253.2528682,
+    "seen": 1796691048.8313744,
+    "ast_hash": "91d4dfe6ada13e7153f1bfd0a32fc0f7",
+    "semantic_hash": ""
+  },
+  "app/package-lock.json": {
+    "mtime": 1796381853.8933434,
+    "seen": 1796689272.9945776,
+    "ast_hash": "19f9ec502caf58641e0164a6d1d61b73",
+    "semantic_hash": "19f9ec502caf58641e0164a6d1d61b73"
   }
 }
