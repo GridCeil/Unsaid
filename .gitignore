@@ -2,3 +2,6 @@
 .env
 .env.local
 .neon
+graphify-out/.graphify_root
+graphify-out/.graphify_build.json
+graphify-out/cache/
